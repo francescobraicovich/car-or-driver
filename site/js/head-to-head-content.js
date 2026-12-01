@@ -72,7 +72,11 @@ export function detailsHtml(data, forecast) {
   if (!forecast || forecast.error) return '';
   const [first, second] = data.drivers.map((driver) => esc(driver.surname));
   const steps = [
-    ['From the ratings', forecast.steps.ratings, 'The overall strength of each, driver and car, as the ratings give it.'],
+    [
+      'From the ratings',
+      forecast.steps.ratings,
+      "The overall strength of each, driver and car, as the ratings give it: a driver's measured against the leading drivers of their time, in points worth the same in every era.",
+    ],
     [
       'With their uncertainty',
       forecast.steps.calibrated,

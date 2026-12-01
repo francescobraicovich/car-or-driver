@@ -98,12 +98,13 @@ assert.ok(
   rank('worse', /^Who is worse: (Mazepin or Latifi|Latifi or Mazepin)\?$/) < 5,
   'two poor drivers of the same years, Latifi and Mazepin, are among the most wanted of their kind',
 );
-const lastSeason = new Map([...ratings.drivers.values()].map((driver) => [driver.surname, driver.last]));
-const obscure = pool.filter(
-  (question) =>
-    /Latifi/.test(question.text) &&
-    [...lastSeason].some(([surname, last]) => last <= 2000 && new RegExp(`\\b${surname}\\b`).test(question.text)),
-);
+// (by the drivers' ids in the question's topic: a surname of the 1950s can also be a team's name, as Williams is)
+const lastSeason = new Map([...ratings.drivers.values()].map((driver) => [driver.id, driver.last]));
+const latifi = [...ratings.drivers.values()].find((driver) => driver.name === 'Nicholas Latifi').id;
+const obscure = pool.filter((question) => {
+  const ids = String(question.topic).match(/\d+/g) ?? [];
+  return ids.includes(latifi) && ids.some((id) => lastSeason.get(id) <= 2000);
+});
 assert.deepEqual(obscure, [], 'no question pairs Latifi with a driver of the 1990s');
 assert.ok(
   pool.some((question) => question.kind === 'graph' && question.href === '/graph?v=1&driver=852' && /Tsunoda/.test(question.text)),

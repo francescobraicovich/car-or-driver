@@ -83,15 +83,15 @@ const qualifyingRow = (driverId, position, q1) => ({
   assert.deepEqual(permuted.qrows, prepared.qrows, 'qualifying ordering does not change exact-row deduplication');
 }
 
-// Same driver and race does not imply a duplicate: distinct source records are retained.
+// Same driver and race is not an exact duplicate, but a driver entered in two cars (as in the 1950s) is one entry: the better-classified one.
 {
   const first = result('a', 1, 1);
-  const separateEntry = { ...first, resultId: '3', constructorId: 'y' };
+  const separateEntry = { ...first, resultId: '3', constructorId: 'y', positionOrder: '3' };
   const prepared = prepareWeekends(raw([first, separateEntry, result('b', 2, 2)], [], ['x', 'y'])).weekends[0];
-  assert.equal(
-    prepared.rows.filter((row) => row.driverId === 'a').length,
-    2,
-    'distinct historical entries for one driver remain available',
+  assert.deepEqual(
+    prepared.rows.filter((row) => row.driverId === 'a').map((row) => row.constructorId),
+    ['x'],
+    'a driver in two cars keeps the better-classified entry',
   );
 }
 

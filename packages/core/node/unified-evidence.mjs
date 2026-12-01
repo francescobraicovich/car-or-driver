@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { censoredQualifyingIds, censoredQualifyingSegments, qualifyingEvidenceTime } from '../src/qualifying.js';
 import { isFinishStatusName, defaultClass } from '../src/status.js';
 import { carLineage, canonicalTeam } from '../src/state-space/build.js';
+import { FIRST_YEAR } from '../src/weekends.js';
 
 export const median = (values) => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -116,6 +117,17 @@ export function measurementRows(weekend, lapPace, laps, { qualifyingFormat = fal
         : windowMargin(paceMap?.get(String(ob.x.driverId)), paceMap?.get(String(ob.y.driverId)));
       if (value) add(ob.x, ob.y, 1, value.margin, value.coverage, 'pace');
     }
+  }
+  // Without lap times (before 1982; only the historical refit rates those years) the race pace is the gap in race time between two drivers who
+  // finished on the lead lap.
+  if (!paceMap && weekend.year < FIRST_YEAR) {
+    const timed = weekend.rawRows.filter((row) => +row.milliseconds > 0);
+    for (let i = 0; i < timed.length; i++)
+      for (let j = i + 1; j < timed.length; j++) {
+        const [x, y] = [timed[i], timed[j]];
+        if (+x.laps !== +y.laps) continue;
+        add(x, y, 1, (2 * (+y.milliseconds - +x.milliseconds)) / (+x.milliseconds + +y.milliseconds), 1, 'raceTime');
+      }
   }
   if (!omitPartial)
     for (const { ob, session } of weekend.replayObs) {

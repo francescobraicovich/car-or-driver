@@ -5,7 +5,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { deserialize, serialize } from '../packages/core/src/json-serialization.js';
 import { withHistories } from '../packages/core/src/weekend-histories.js';
-import { latestModel, shippedModel } from './build-model.mjs';
+import { csv } from '../packages/core/src/csv.js';
+import { driverProfiles, latestModel, shippedModel } from './build-model.mjs';
 
 const run = promisify(execFile);
 const files = [
@@ -13,7 +14,10 @@ const files = [
   'research/retrospective-refit/export.mjs',
   'research/retrospective-refit/build_publication.py',
   'research/retrospective-refit/validate_publication.py',
-  'research/retrospective-refit/export_boundary_warmup.mjs',
+  'research/retrospective-refit/export_full_history.mjs',
+  'packages/core/src/historical-entries.js',
+  'data/cars-1950-1993.csv',
+  'data/qualifying-1950-1993.csv',
   'tools/build-retrospective.mjs',
 ];
 export async function retrospectiveSourceHash(sourceHash) {
@@ -22,42 +26,54 @@ export async function retrospectiveSourceHash(sourceHash) {
   return hash.digest('hex').slice(0, 16);
 }
 
-export function retrospectiveModel(model, result, sourceInput, productionInput) {
+/**
+ * The historical ratings: the filtered model's weekends from 1994 and, before them, the weekends only the refit rates (`history`: their skeletons
+ * and the names of their cars, research/retrospective-refit/export_full_history.mjs), each with the refit's ratings and the yearly uncertainty.
+ */
+export function retrospectiveModel(model, result, sourceInput, productionInput, history) {
   const offset = result.offset;
   if (
     !Number.isInteger(offset) ||
     result.history.length !== sourceInput.length ||
     sourceInput.length - offset !== model.snaps.length ||
-    productionInput.length !== model.snaps.length
+    productionInput.length !== model.snaps.length ||
+    history.snapshots.length !== offset ||
+    history.snapshots.some((snap, index) => String(snap.raceId) !== String(sourceInput[index].raceId))
   )
     throw Error('Retrospective history does not match the production history');
+  const evidence = (input) =>
+    Object.fromEntries(
+      ['qual', 'race', 'overall'].map((channel, index) => [channel, input.observations.filter((row) => row.channel === index).length]),
+    );
+  const weekends = [...history.snapshots.map((snap, index) => ({ ...snap, evidence: evidence(sourceInput[index]) })), ...model.snaps];
   const groups = new Map();
-  model.snaps.slice(0, -1).forEach((snap, index) => {
+  weekends.slice(0, -1).forEach((snap, index) => {
     const entries = groups.get(snap.year) ?? [];
     entries.push(index);
     groups.set(snap.year, entries);
   });
   const samples = new Set([...groups.values()].flatMap((indices) => [indices[0], indices[Math.floor(indices.length / 2)], indices.at(-1)]));
   const yearly = {};
-  const snaps = model.snaps.map((snap, i) => {
-    const index = i + offset,
-      input = sourceInput[index];
+  const snaps = weekends.map((snap, index) => {
+    const input = sourceInput[index],
+      i = index - offset;
     if (
       String(snap.raceId) !== String(input.raceId) ||
-      String(snap.raceId) !== String(productionInput[i].raceId) ||
-      JSON.stringify(input.observations) !== JSON.stringify(productionInput[i].observations)
+      (i >= 0 &&
+        (String(snap.raceId) !== String(productionInput[i].raceId) ||
+          JSON.stringify(input.observations) !== JSON.stringify(productionInput[i].observations)))
     )
       throw Error(`Retrospective evidence differs at ${snap.raceId}`);
     // Current estimates and forecasts retain the original filtered state.
-    if (i === model.snaps.length - 1) return snap;
+    if (index === weekends.length - 1) return snap;
     const estimates = result.history[index],
       posterior = result.covariance[String(index)];
-    if (samples.has(i) && !posterior) throw Error(`Missing retrospective covariance at ${snap.raceId}`);
+    if (samples.has(index) && !posterior) throw Error(`Missing retrospective covariance at ${snap.raceId}`);
     const rebuild = (row, kind, identity) => {
       const values = estimates[kind]?.[String(identity)];
       if (!values || values.some((value) => !Number.isFinite(value)))
         throw Error(`Missing retrospective ${kind} ${identity} at ${snap.raceId}`);
-      if (samples.has(i)) {
+      if (samples.has(index)) {
         const sd = posterior.standardDeviation[kind]?.[String(identity)];
         if (!sd || sd.some((value) => !Number.isFinite(value))) throw Error(`Missing retrospective ${kind} uncertainty at ${snap.raceId}`);
         yearly[snap.year] ??= { driver: { sum: [0, 0, 0], count: 0 }, car: { sum: [0, 0, 0], count: 0 } };
@@ -89,13 +105,14 @@ export function retrospectiveModel(model, result, sourceInput, productionInput) 
       ),
     ]),
   );
-  return withHistories({ ...model, snaps, annualUncertainty });
+  const cname = new Map([...model.cname, ...Object.entries(history.constructorNames).filter(([id]) => !model.cname.has(id))]);
+  return withHistories({ ...model, cname, snaps, annualUncertainty });
 }
 
 if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   if (!process.argv.includes('--existing')) {
     await run('node', ['research/retrospective-refit/export.mjs']);
-    await run('node', ['research/retrospective-refit/export_boundary_warmup.mjs']);
+    await run('node', ['research/retrospective-refit/export_full_history.mjs']);
     await new Promise((resolve, reject) => {
       const child = spawn('python3', ['research/retrospective-refit/build_publication.py'], {
         stdio: 'inherit',
@@ -108,29 +125,36 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
   await run('python3', ['research/retrospective-refit/validate_publication.py'], {
     env: { ...process.env, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '1' },
   });
-  const [baseText, resultText, warmText, inputText] = await Promise.all([
+  const [baseText, resultText, historyText, inputText, snapshotText, driversText] = await Promise.all([
     readFile('data/model.json', 'utf8'),
     readFile('tmp/retrospective-refit/publication-refit.json', 'utf8'),
-    readFile('tmp/retrospective-refit/boundary-warmup-input.json', 'utf8'),
+    readFile('tmp/retrospective-refit/full-history-input.json', 'utf8'),
     readFile('tmp/retrospective-refit/input.json', 'utf8'),
+    readFile('tmp/retrospective-refit/full-history-snapshots.json', 'utf8'),
+    readFile('data/drivers.csv', 'utf8'),
   ]);
   const base = deserialize(baseText),
     result = JSON.parse(resultText);
-  if (result.inputSha256 !== createHash('sha256').update(warmText).digest('hex')) throw Error('Retrospective fit input is stale');
-  const warmInput = JSON.parse(warmText);
-  const model = retrospectiveModel(base.model, result, warmInput, JSON.parse(inputText));
+  if (result.inputSha256 !== createHash('sha256').update(historyText).digest('hex')) throw Error('Retrospective fit input is stale');
+  const historyInput = JSON.parse(historyText);
+  const model = retrospectiveModel(base.model, result, historyInput, JSON.parse(inputText), JSON.parse(snapshotText));
+  // The drivers rated only before 1994 are not in the filtered file's profiles: the historical file carries every rated driver's.
+  const rated = model.snaps.flatMap((snap) => snap.drivers.map((row) => row.driverId));
   const header = {
     format: 1,
     sourceHash: base.sourceHash,
     refitHash: await retrospectiveSourceHash(base.sourceHash),
     lastRace: base.lastRace,
-    licence: base.licence,
+    licence: {
+      ...base.licence,
+      credit: `${base.licence.credit} Entrants and qualifying times before 1994: F1DB (github.com/f1db/f1db), CC BY 4.0.`,
+    },
     method: 'joint-retrospective',
-    warmupFrom: warmInput[0].date,
+    firstRace: historyInput[0].date,
     inputSha256: result.inputSha256,
     maximumGradient: result.maximumGradient,
   };
-  const full = serialize({ ...header, model: shippedModel(model) });
+  const full = serialize({ ...header, driverProfiles: driverProfiles(csv(driversText), rated), model: shippedModel(model) });
   const latest = serialize({ ...header, model: latestModel(model) });
   if (Buffer.byteLength(full) > 25 * 1024 * 1024) throw Error('Retrospective model exceeds the 25 MiB Cloudflare Pages asset limit');
   await writeFile('data/retrospective.json', full);

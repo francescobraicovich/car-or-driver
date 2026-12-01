@@ -8,32 +8,32 @@ export const INSIGHT_PAGES = {
     title: 'Who is the best F1 driver of all time? Ranked without the car',
     heading: 'Who is the best F1 driver of all time?',
     description:
-      'The greatest F1 drivers ranked with the car taken out: the best Formula 1 driver of all time since 1994, the best right now, and the best of each decade.',
-    introduction: 'This ranking takes the car out and orders every driver from 1994.',
+      'The greatest F1 drivers ranked with the car taken out: the best Formula 1 driver of all time since 1950, the best right now, and the best of each decade.',
+    introduction: 'This ranking takes the car out and orders every driver from 1950.',
   },
   'driver-low-ratings': {
     slug: 'worst-f1-driver-ever',
     title: 'Who is the worst F1 driver ever? The lowest driver ratings',
     heading: 'Who is the worst F1 driver ever?',
     description:
-      'The worst Formula 1 drivers in history by driver rating, with the slow car taken out: the lowest-rated drivers since 1994 and of each decade.',
-    introduction: 'This ranking takes the car out and orders every driver from 1994, from the bottom.',
+      'The worst Formula 1 drivers in history by driver rating, with the slow car taken out: the lowest-rated drivers since 1950 and of each decade.',
+    introduction: 'This ranking takes the car out and orders every driver from 1950, from the bottom.',
   },
   'car-peak-ratings': {
     slug: 'best-f1-car-of-all-time',
     title: 'What is the best F1 car of all time? The most dominant cars',
     heading: 'What is the best F1 car of all time?',
     description:
-      'The most dominant Formula 1 cars ever, ranked by car rating with the drivers taken out: the best F1 car since 1994, the fastest right now, and the best of each decade.',
-    introduction: 'This ranking takes the drivers out and orders every car from 1994.',
+      'The most dominant Formula 1 cars ever, ranked by car rating with the drivers taken out: the best F1 car since 1950, the fastest right now, and the best of each decade.',
+    introduction: 'This ranking takes the drivers out and orders every car from 1950.',
   },
   'car-low-ratings': {
     slug: 'worst-f1-car-ever',
-    title: 'What is the worst F1 car ever? The slowest cars since 1994',
+    title: 'What is the worst F1 car ever? The slowest cars since 1950',
     heading: 'What is the worst F1 car ever?',
     description:
-      'The slowest Formula 1 cars in history, ranked by car rating with the drivers taken out: the worst F1 cars since 1994 and the worst of each decade.',
-    introduction: 'This ranking takes the drivers out and orders every car from 1994, from the bottom.',
+      'The slowest Formula 1 cars in history, ranked by car rating with the drivers taken out: the worst F1 cars since 1950 and the worst of each decade.',
+    introduction: 'This ranking takes the drivers out and orders every car from 1950, from the bottom.',
   },
   'explained-share': {
     slug: 'is-f1-more-car-or-driver',

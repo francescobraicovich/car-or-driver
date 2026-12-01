@@ -19,13 +19,29 @@ assert.match(published.inputSha256, /^[a-f0-9]{64}$/);
 assert.ok(published.maximumGradient < 1e-6, 'joint refit converged');
 assert.equal(latest.inputSha256, published.inputSha256);
 assert.equal(latest.refitHash, published.refitHash);
-assert.equal(published.model.snaps.length, filtered.model.snaps.length);
+// The historical ratings start in 1950; from 1994 they rate the filtered model's weekends, in its order.
+const before = published.model.snaps.length - filtered.model.snaps.length;
+assert.equal(published.model.snaps[0].year, 1950, 'the historical ratings start in 1950');
+assert.equal(published.model.snaps[before].year, 1994);
+assert.deepEqual(
+  published.model.snaps.slice(before).map((snap) => snap.raceId),
+  filtered.model.snaps.map((snap) => snap.raceId),
+  'from 1994 the historical ratings rate the filtered weekends',
+);
+assert.ok(
+  published.model.snaps.slice(0, before).every((snap) => snap.year < 1994 && snap.name !== 'Indianapolis 500'),
+  'the earlier weekends are the Grands Prix before 1994',
+);
 assert.equal(published.model.snaps[0].unified, undefined, 'historical covariance is not shipped');
 assert.equal(published.model.snaps[0].drivers[0].overallSd, undefined, 'historical error bars are yearly averages');
 assert.deepEqual(published.model.snaps.at(-1), filtered.model.snaps.at(-1), 'latest ratings and covariance remain filtered');
 assert.notEqual(
-  published.model.snaps[0].drivers.find((r) => r.driverId === '30').overall,
+  published.model.snaps[before].drivers.find((r) => r.driverId === '30').overall,
   filtered.model.snaps[0].drivers.find((r) => r.driverId === '30').overall,
+);
+assert.ok(
+  published.model.snaps.flatMap((snap) => snap.drivers).every((row) => published.driverProfiles[row.driverId]?.[1]),
+  'every rated driver has a profile',
 );
 const materialized = withAnnualUncertainty(published.model);
 for (const snapshot of materialized.snaps) {

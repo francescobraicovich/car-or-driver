@@ -1,4 +1,4 @@
-"""Refit the 1990-start history and extract covariance for every published weekend."""
+"""Refit the history from 1950 and extract covariance for the weekends that give each year its uncertainty."""
 import hashlib
 import json
 import time
@@ -7,7 +7,7 @@ from pathlib import Path
 from retrospective_refit import fit_history
 
 root = Path('tmp/retrospective-refit')
-source = root / 'boundary-warmup-input.json'
+source = root / 'full-history-input.json'
 base = json.loads((root / 'input.json').read_text())
 text = source.read_text()
 weekends = json.loads(text)
@@ -27,7 +27,7 @@ def progress(completed, total):
         print(f'Extracted {completed}/{total} weekends ({time.monotonic()-start:.0f}s)', flush=True)
 
 years = {}
-for index in range(offset, len(weekends) - 1):
+for index in range(len(weekends) - 1):
     years.setdefault(weekends[index]['date'][:4], []).append(index)
 samples = sorted({index for indices in years.values() for index in (indices[0], indices[len(indices) // 2], indices[-1])})
 result = fit_history(weekends, settings, covariance_weekends=samples, progress=progress)

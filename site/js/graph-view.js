@@ -34,7 +34,11 @@ export function initGraph() {
   };
   const active = () => hover ?? (scoreById.has(chosen) ? chosen : null);
   const nameOf = (id) => state.profiles[id]?.slice(0, 2).join(' ') || state.model?.dname?.get?.(id) || `Driver ${id}`;
-  const selectedSnap = () => state.model?.snaps[state.raceIndex];
+  // The ratings page's weekend (state.raceIndex) counts from 1950; the graph's, like the filtered ratings, from 1994 (the graph shows its first
+  // weekend for an earlier one).
+  const before = () => state.displayModel.snaps.length - state.model.snaps.length;
+  const graphIndex = () => Math.max(0, state.raceIndex - before());
+  const selectedSnap = () => state.model?.snaps[graphIndex()];
   const record = (pair, id) => {
     const first = pair.a === id;
     const qualWins = first ? pair.qa : pair.qb;
@@ -107,7 +111,7 @@ export function initGraph() {
         pairById.set(key, pair);
       }
     publishedById = new Map();
-    for (let i = 0; i <= index; i++)
+    for (let i = 0; i <= index + before(); i++)
       for (const row of state.displayModel.snaps[i].drivers) publishedById.set(String(row.driverId), row.overall);
     const nodes = snap.nodes.map((node) => [node[0], publishedById.get(node[0]), ...node.slice(2)]);
     scoreById = new Map(nodes.map((node) => [node[0], node]));
@@ -284,7 +288,7 @@ export function initGraph() {
       return;
     }
     page.hidden = false;
-    if (data && state.model?.snaps?.length === data.snapshots.length) buildAt(state.raceIndex);
+    if (data && state.model?.snaps?.length === data.snapshots.length) buildAt(graphIndex());
     start();
   }
   async function load() {
@@ -352,13 +356,13 @@ export function initGraph() {
     draw(performance.now());
     picker.focus();
   });
-  timeline.addEventListener('input', () => setRace(Number(timeline.value)));
+  timeline.addEventListener('input', () => setRace(Number(timeline.value) + before()));
   $('graphClose').addEventListener('click', () => goTo('/'));
   window.addEventListener('keydown', (event) => {
     if (current() && event.key === 'Escape' && !event.defaultPrevented) goTo('/');
   });
   window.addEventListener('f1:race-changed', () => {
-    if (current() && data) buildAt(state.raceIndex);
+    if (current() && data) buildAt(graphIndex());
   });
   window.addEventListener('f1:model-ready', () => {
     if (current()) load();

@@ -65,8 +65,32 @@ export const SHARPNESS = 1.6;
 const LEGEND = 0.7; // a driver this great (0 to 1) is wanted whenever they raced
 const CURRENT_FAME = 0.4; // a driver on the current grid is known, however good, and stays known for a few years after (KNOWN_YEARS)
 const KNOWN_YEARS = 4;
-/** World titles won before the ratings start (1994), by drivers who raced after it: fame the ratings cannot see. */
-const TITLES_BEFORE_THE_RATINGS = { 'Ayrton Senna': 3, 'Nigel Mansell': 1 };
+/** The world titles won before 1994, which the points leaders of the Insights (counted from 1994) do not include. */
+const TITLES_BEFORE_1994 = {
+  'Juan Fangio': 5,
+  'Alain Prost': 4,
+  'Jack Brabham': 3,
+  'Jackie Stewart': 3,
+  'Niki Lauda': 3,
+  'Nelson Piquet': 3,
+  'Ayrton Senna': 3,
+  'Alberto Ascari': 2,
+  'Graham Hill': 2,
+  'Jim Clark': 2,
+  'Emerson Fittipaldi': 2,
+  'Nino Farina': 1,
+  'Mike Hawthorn': 1,
+  'Phil Hill': 1,
+  'John Surtees': 1,
+  'Denny Hulme': 1,
+  'Jochen Rindt': 1,
+  'James Hunt': 1,
+  'Mario Andretti': 1,
+  'Jody Scheckter': 1,
+  'Alan Jones': 1,
+  'Keke Rosberg': 1,
+  'Nigel Mansell': 1,
+};
 const ERA_YEARS = 4; // two careers this many years apart are about a third as comparable as two that overlap
 const RECENCY_YEARS = 12; // how fast interest fades after a driver's last race
 const FULL_CAREER = 80; // a career of this many Grands Prix is fully known
@@ -84,7 +108,7 @@ const close = (x, y, scale) => 0.6 + 0.4 * Math.exp(-Math.abs(x - y) / scale); /
  * points leaders of each season ({name}, from the Insights).
  */
 function driversOf(model, profiles, champions) {
-  const titles = new Map(Object.entries(TITLES_BEFORE_THE_RATINGS));
+  const titles = new Map(Object.entries(TITLES_BEFORE_1994));
   for (const { name } of champions) titles.set(name, (titles.get(name) ?? 0) + 1);
   const now = model.snaps.at(-1).year;
   const onGrid = new Set(model.snaps.at(-1).drivers.map((row) => String(row.driverId)));

@@ -45,10 +45,10 @@ function pageText(route, ratings) {
     .join('');
   const body = {
     '/': `${currentTable(ratings, 'drivers')}<h2>Insights</h2>${insightLinks()}`,
-    '/ratings': `${currentTable(ratings, 'drivers')}${currentTable(ratings, 'cars')}<p>Every driver: <a href="/drivers">the drivers since 1994</a>. Every car: <a href="/teams">the teams since 1994</a>.</p><h2>The past seasons</h2><ul>${seasonLinks}</ul><p><a href="/seasons">Every season since 1994</a>.</p>`,
+    '/ratings': `${currentTable(ratings, 'drivers')}${currentTable(ratings, 'cars')}<p>Every driver: <a href="/drivers">the drivers since 1950</a>. Every car: <a href="/teams">the teams since 1950</a>.</p><h2>The past seasons</h2><ul>${seasonLinks}</ul><p><a href="/seasons">Every season since 1950</a>.</p>`,
     '/history': `<h2>The rating histories of the current drivers</h2><ul>${ratings.current.drivers.map((row) => `<li><a href="${row.driver.path}">${escapeHtml(row.driver.name)}</a></li>`).join('')}</ul>`,
     '/prediction': `<p>The prediction is computed in the page from the current ratings:</p>${currentTable(ratings, 'drivers')}`,
-    '/graph': `<p>The pairs of teammates, compared one by one: <a href="/teammates">every pair since 1994</a>.</p>`,
+    '/graph': `<p>The pairs of teammates, compared one by one: <a href="/teammates">every pair since 1950</a>.</p>`,
     '/methodology': `<ul><li><a href="/methodology/simple">How the ratings work, simply explained</a></li><li><a href="/methodology/full">The full methodology</a></li></ul>`,
     '/methodology/simple': SIMPLE_CONTENT_HTML,
     '/methodology/full': CONTENT_HTML,
@@ -68,14 +68,14 @@ const siteData = (base, ratings) => [
     applicationCategory: 'SportsApplication',
     operatingSystem: 'Web',
     isAccessibleForFree: true,
-    description: 'Ratings that separate Formula 1 driver pace from car speed, with uncertainty, since 1994.',
+    description: 'Ratings that separate Formula 1 driver pace from car speed, with uncertainty, since 1950.',
   },
   {
     '@context': 'https://schema.org',
     '@type': 'Dataset',
     name: `${SITE_NAME}: Formula 1 driver and car ratings`,
     description:
-      'Ratings of every Formula 1 driver and car after every Grand Prix since 1994, from a model that separates the driver from the car, with standard deviations.',
+      'Ratings of every Formula 1 driver and car after every Grand Prix since 1950, from a model that separates the driver from the car, with standard deviations.',
     url: new URL('/ratings', base).href,
     license: SITE.dataLicence.url,
     creator: { '@type': 'Person', name: SITE.operatorName },

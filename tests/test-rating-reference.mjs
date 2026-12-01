@@ -4,7 +4,14 @@ import { deserialize } from '../packages/core/src/json-serialization.js';
 import { withHistories } from '../packages/core/src/weekend-histories.js';
 import { prepareUnifiedForecast } from '../packages/core/src/unified/forecast.js';
 import { scenarioForecast } from '../packages/core/src/unified/scenario.js';
-import { buildRatingReference, centredRatings, REFERENCE_FIELD_SIZE, REFERENCE_HALF_LIFE } from '../site/js/rating-reference.js';
+import {
+  buildRatingReference,
+  centredRatings,
+  REFERENCE_FIELD_SIZE,
+  REFERENCE_HALF_LIFE,
+  REFERENCE_SPREAD_SEASONS,
+  SPREAD_FIELD_SIZE,
+} from '../site/js/rating-reference.js';
 import { withAnnualUncertainty } from '../site/js/retrospective-uncertainty.js';
 import { ratingRows } from '../site/js/ratings-view.js';
 
@@ -35,10 +42,16 @@ const altered = structuredClone(fixture);
 altered.snaps[10].drivers.push(row(500, 'newcomer'));
 altered.snaps[10].cars.push(row(500, 'newcar'));
 const alteredReference = buildRatingReference(altered, 'fixture');
-assert.deepEqual(alteredReference.snapshots.slice(0, 11), reference.snapshots.slice(0, 11), 'lineup changes have no immediate effect');
+// (the levels; the drivers' scale follows the spread of the leading drivers both ways, by design, so it is checked below)
+const levels = (snapshots) => snapshots.map(({ drivers, cars }) => ({ drivers, cars }));
+assert.deepEqual(
+  levels(alteredReference.snapshots.slice(0, 11)),
+  levels(reference.snapshots.slice(0, 11)),
+  'lineup changes have no immediate effect',
+);
 assert.notDeepEqual(alteredReference.snapshots[11], reference.snapshots[11], 'the following weekend incorporates the new field slowly');
 const prefix = buildRatingReference({ snaps: fixture.snaps.slice(0, 10) }, 'fixture');
-assert.deepEqual(prefix.snapshots, reference.snapshots.slice(0, 10), 'future weekends do not revise history');
+assert.deepEqual(levels(prefix.snapshots), levels(reference.snapshots.slice(0, 10)), 'future weekends do not revise the levels');
 // The reference field is the 20 highest-rated drivers and the 10 highest-rated cars, ranked separately for each output.
 const field = (prefix, count, start, step) => Array.from({ length: count }, (_, index) => row(start + step * index, `${prefix}${index}`));
 const fullGrid = { snaps: [{ raceId: 0, drivers: field('d', 20, 1000, 2), cars: field('c', 10, 1000, 4) }] };
@@ -64,6 +77,22 @@ close(smallGridReference.cars.qual, 1050);
 const displayedFixture = centredRatings(fixture, reference, 'fixture');
 close(displayedFixture.snaps[0].drivers[0].qual, 1000);
 close(displayedFixture.snaps[1].drivers[0].qual, 1020); // no forced field mean
+// The drivers' scale: the spread of the 10 leading drivers in the reference seasons over their spread at the time, so that a field twice as
+// spread out shows half the points (a spread that is constant gives 1).
+const spreadField = (year, step) => ({ raceId: `${year}`, year, drivers: field('d', 10, 1000, step), cars: field('c', 10, 1000, 4) });
+const eras = buildRatingReference({ snaps: [spreadField(1955, 8), spreadField(REFERENCE_SPREAD_SEASONS[0], 4)] }, 'fixture');
+assert.equal(SPREAD_FIELD_SIZE, 10);
+assert.ok(eras.snapshots[0].driverScale.overall < 1 && eras.snapshots[1].driverScale.overall > eras.snapshots[0].driverScale.overall);
+const steady = buildRatingReference({ snaps: [spreadField(1955, 4), spreadField(REFERENCE_SPREAD_SEASONS[0], 4)] }, 'fixture');
+for (const snapshot of steady.snapshots) for (const output of ['qual', 'race', 'overall']) close(snapshot.driverScale[output], 1);
+const scaledEra = centredRatings(
+  { snaps: eras.snapshots.map((_, index) => [spreadField(1955, 8), spreadField(REFERENCE_SPREAD_SEASONS[0], 4)][index]) },
+  eras,
+  'fixture',
+);
+const [best, second] = scaledEra.snaps[0].drivers.slice(-2).reverse();
+close(best.overall - second.overall, 8 * eras.snapshots[0].driverScale.overall); // a gap of the 1950s, in points of the reference seasons
+assert.throws(() => centredRatings(fixture, { ...reference, spread: { ...reference.spread, fieldSize: 20 } }, 'fixture'), /match/);
 assert.throws(() => centredRatings(fixture, reference, 'wrong'), /match/);
 assert.throws(() => centredRatings(fixture, { ...reference, halfLife: 10 }, 'fixture'), /match/);
 assert.throws(() => centredRatings(fixture, { ...reference, format: 1 }, 'fixture'), /match/);
@@ -107,7 +136,11 @@ const scenarios = (raw) => {
 const forecastsBefore = predictions(model);
 const scenariosBefore = scenarios(historical);
 const displayed = centredRatings(historicalModel, referenceFile, retrospective.refitHash);
-assert.ok(!displayed.forecastState, 'display rows do not carry a forecast state');
+assert.equal(
+  displayed.forecastState,
+  historicalModel.forecastState,
+  'the displayed ratings carry the forecast state, for the head to head',
+);
 assert.deepEqual(model, original, 'projection does not mutate any model value');
 assert.deepEqual(historical, originalHistorical, 'projection does not mutate any historical value');
 assert.deepEqual(
@@ -123,13 +156,19 @@ for (const [index, snapshot] of historical.snaps.entries())
   for (const kind of ['drivers', 'cars']) {
     const rows = displayed.snaps[index][kind];
     for (const [position, raw] of snapshot[kind].entries()) {
+      const scales = referenceFile.snapshots.find((item) => String(item.raceId) === String(snapshot.raceId)).driverScale;
+      const scaleOf = (output) => (kind === 'drivers' ? scales[output] : 1);
       for (const [key, value] of Object.entries(raw))
-        if (!['qual', 'race', 'overall', 'combined'].includes(key))
+        if (!['qual', 'race', 'overall', 'combined', 'qualSd', 'raceSd', 'overallSd', 'combinedSd'].includes(key))
           assert.deepEqual(rows[position][key], value, `${kind}.${key} unchanged`);
       assert.equal(rows[position].combined, rows[position].overall);
+      close(rows[position].overallSd, raw.overallSd * scaleOf('overall'));
       for (let other = 0; other < position; other++)
         for (const output of ['qual', 'race', 'overall']) {
-          const difference = Math.abs(rows[position][output] - rows[other][output] - (raw[output] - snapshot[kind][other][output]));
+          // a gap of the weekend is the model's, in points of the reference seasons (drivers) or as it is (cars)
+          const difference = Math.abs(
+            rows[position][output] - rows[other][output] - (raw[output] - snapshot[kind][other][output]) * scaleOf(output),
+          );
           maximumGapDifference = Math.max(maximumGapDifference, difference);
           assert.ok(difference < 1e-9);
           pairs++;
@@ -158,7 +197,10 @@ for (const [type, history, kind] of [
     const rawPoints = historical[history].get(id);
     for (const [index, point] of points.entries()) {
       const datedReference = referenceFile.snapshots.find((snapshot) => String(snapshot.raceId) === String(point.raceId));
-      close(point.overall, 1000 + rawPoints[index].overall - datedReference[kind].overall);
+      close(
+        point.overall,
+        1000 + (rawPoints[index].overall - datedReference[kind].overall) * (kind === 'drivers' ? datedReference.driverScale.overall : 1),
+      );
     }
   }
 }

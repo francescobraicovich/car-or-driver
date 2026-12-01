@@ -2,8 +2,28 @@
 // independent of model parameters, so it can be computed once and reused.
 import { WET_RACES } from './wet-races.js';
 
-/** First season the model rates (earlier rows are ignored). */
+/** First season the model rates (earlier rows are ignored). The historical refit starts earlier (prepareWeekends' `firstYear`). */
 export const FIRST_YEAR = 1994;
+
+/** The Indianapolis 500 counted for the championship from 1950 to 1960, but almost none of its field raced the Grands Prix: it is left out. */
+export const isExcludedRace = (race) => /^Indianapolis 500$/.test(String(race?.name ?? '').trim());
+
+/**
+ * One row per driver and car. A car shared by two drivers in a race (allowed until the 1960s) gives no result either driver earned alone, so its
+ * rows are left out; a driver with rows in two cars keeps the better-classified one.
+ */
+export function separateEntries(rows) {
+  const car = (row) => `${row.constructorId}|${/^\d+$/.test(String(row.number)) ? row.number : `driver ${row.driverId}`}`; // (a few rows have no number)
+  const drivers = new Map();
+  for (const row of rows) drivers.set(car(row), (drivers.get(car(row)) ?? new Set()).add(row.driverId));
+  const best = new Map();
+  for (const row of rows) {
+    if (drivers.get(car(row)).size > 1) continue;
+    const kept = best.get(row.driverId);
+    if (!kept || +row.positionOrder < +kept.positionOrder) best.set(row.driverId, row);
+  }
+  return rows.filter((row) => best.get(row.driverId) === row);
+}
 
 /** Map curated wet-weather (year, GP name) entries to raceIds. */
 export function buildWetSet(raw) {
@@ -54,7 +74,7 @@ export function buildCircuitList(raw) {
  * (calendars are published in advance, so knowing a season's length is not
  * hindsight).
  */
-export function groupWeekends(raw) {
+export function groupWeekends(raw, { firstYear = FIRST_YEAR } = {}) {
   const dname = new Map(
     raw.drivers.map((d) => [String(d.driverId), ((d.forename || '') + ' ' + (d.surname || '')).trim() || d.driverRef || d.driverId]),
   );
@@ -70,7 +90,7 @@ export function groupWeekends(raw) {
   const byRace = new Map();
   for (const r of uniqueExactRows(raw.results)) {
     const ri = rinfo.get(String(r.raceId));
-    if (!ri || ri.year < FIRST_YEAR) continue;
+    if (!ri || ri.year < firstYear || isExcludedRace(ri)) continue;
     const rid = String(r.raceId);
     if (!byRace.has(rid)) byRace.set(rid, []);
     byRace.get(rid).push({
@@ -81,10 +101,11 @@ export function groupWeekends(raw) {
       statusName: smap.get(String(r.statusId)) || String(r.statusId),
     });
   }
+  for (const [rid, rows] of byRace) byRace.set(rid, separateEntries(rows));
   const byQual = new Map();
   for (const q of uniqueExactRows(raw.qualifying || [])) {
     const ri = rinfo.get(String(q.raceId));
-    if (!ri || ri.year < FIRST_YEAR) continue;
+    if (!ri || ri.year < firstYear || isExcludedRace(ri)) continue;
     const rid = String(q.raceId);
     if (!byQual.has(rid)) byQual.set(rid, []);
     const driverId = String(q.driverId);
@@ -113,8 +134,8 @@ export function groupWeekends(raw) {
  * circuit, wet and rookie mechanisms need. Pass it back through buildEloCore's `cache` option to
  * skip that work on every later build (e.g. during a parameter search).
  */
-export function prepareWeekends(raw) {
-  const grouped = groupWeekends(raw);
+export function prepareWeekends(raw, options = {}) {
+  const grouped = groupWeekends(raw, options);
   const weekends = grouped.raceIds.map((rid) => {
     const rows = grouped.byRace
       .get(rid)

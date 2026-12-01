@@ -7,13 +7,13 @@ import numpy as np
 from retrospective_refit import POINTS
 
 root = Path('tmp/retrospective-refit')
-source = (root / 'boundary-warmup-input.json').read_bytes()
+source = (root / 'full-history-input.json').read_bytes()
 inputs = json.loads(source)
 result = json.loads((root / 'publication-refit.json').read_text())
 if result['inputSha256'] != hashlib.sha256(source).hexdigest() or len(inputs) != len(result['history']):
     raise ValueError('Retrospective fit does not match its evidence')
 years = {}
-for index in range(result['offset'], len(inputs) - 1):
+for index in range(len(inputs) - 1):
     years.setdefault(inputs[index]['date'][:4], []).append(index)
 required = {index for indices in years.values() for index in (indices[0], indices[len(indices) // 2], indices[-1])}
 if not required.issubset({int(index) for index in result['covariance']}):

@@ -1,0 +1,54 @@
+{
+  "source": "F1DB CSV release (github.com/f1db/f1db), CC BY 4.0",
+  "referenceDecade": 2010,
+  "decades": [
+    {
+      "decade": 1950,
+      "pairs": 114,
+      "medianGapPercent": 1.618,
+      "relativeToReference": 4.44
+    },
+    {
+      "decade": 1960,
+      "pairs": 468,
+      "medianGapPercent": 1.26,
+      "relativeToReference": 3.46
+    },
+    {
+      "decade": 1970,
+      "pairs": 1020,
+      "medianGapPercent": 0.813,
+      "relativeToReference": 2.23
+    },
+    {
+      "decade": 1980,
+      "pairs": 1852,
+      "medianGapPercent": 0.962,
+      "relativeToReference": 2.64
+    },
+    {
+      "decade": 1990,
+      "pairs": 2002,
+      "medianGapPercent": 0.674,
+      "relativeToReference": 1.85
+    },
+    {
+      "decade": 2000,
+      "pairs": 1740,
+      "medianGapPercent": 0.481,
+      "relativeToReference": 1.32
+    },
+    {
+      "decade": 2010,
+      "pairs": 2069,
+      "medianGapPercent": 0.364,
+      "relativeToReference": 1.0
+    },
+    {
+      "decade": 2020,
+      "pairs": 1488,
+      "medianGapPercent": 0.369,
+      "relativeToReference": 1.01
+    }
+  ]
+}

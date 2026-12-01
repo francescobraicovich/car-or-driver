@@ -4,7 +4,6 @@
 // ratings: they are fetched then, once. Choosing two other drivers opens their page, or, for a pair without one, /head-to-head?a=…&b=…, which this
 // script draws from the published ratings.
 import { deserialize } from '../../packages/core/src/json-serialization.js';
-import { withHistories } from '../../packages/core/src/weekend-histories.js';
 import { centredRatings } from './rating-reference.js';
 import { withAnnualUncertainty } from './retrospective-uncertainty.js';
 import { CHART, chartScale, markerAttributes } from './rating-chart.js';
@@ -26,7 +25,7 @@ function historicalRatings() {
   historical ??= Promise.all([fetchJson('/data/retrospective.json'), fetchJson('/data/rating-reference.json')]).then(
     ([retrospective, reference]) => {
       const yearly = withAnnualUncertainty(retrospective.model);
-      return { model: withHistories(yearly), display: withHistories(centredRatings(yearly, reference, retrospective.refitHash)) };
+      return { display: centredRatings(yearly, reference, retrospective.refitHash) }; // (the head to head is on the era-adjusted scale)
     },
   );
   return historical;
@@ -73,7 +72,7 @@ async function drawnData(firstId, secondId) {
   }));
   const bothOnGrid = summaries.every((driver) => list.grid.includes(driver.id));
   const forecasts = headToHeadForecasts(
-    { historical: ratings.model, filtered: bothOnGrid ? await currentRatings() : { snaps: [{ drivers: [] }] } },
+    { historical: ratings.display, filtered: bothOnGrid ? await currentRatings() : { snaps: [{ drivers: [] }] } },
     summaries.map((driver) => ({ id: driver.id, best: driver.best.date })),
   );
   return { path: null, drivers: pair, teammates: null, forecasts };
@@ -140,7 +139,7 @@ function runHeadToHead(data) {
     const ratings = await historicalRatings();
     if (work !== view.work) return; // (a later choice has been made meanwhile)
     view.chosen = momentForecast(
-      ratings.model,
+      ratings.display,
       ids,
       dates.map((date) => ({ kind: 'date', date })),
       view.car,

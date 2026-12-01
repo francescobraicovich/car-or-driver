@@ -15,7 +15,9 @@ import { comparedPairs, questionPool } from '../site/js/question-pool.js';
 import { INSIGHTS_DATA } from '../site/js/insights-data.js';
 import { addressName, breadcrumbData, documentPage, escapeHtml, headTags } from './page-template.mjs';
 import { ratingChart } from '../site/js/rating-chart.js';
-import { withHistories } from '../packages/core/src/weekend-histories.js';
+import { FIRST_YEAR, isExcludedRace, separateEntries } from '../packages/core/src/weekends.js';
+import { withHistoricalEntries } from '../packages/core/src/historical-entries.js';
+import { parseQualTime } from '../packages/core/src/qualifying.js';
 import { headToHeadForecasts } from '../site/js/head-to-head-forecasts.js';
 import { headToHeadPanels, pageData, pairAddress } from '../site/js/head-to-head-content.js';
 
@@ -65,6 +67,48 @@ async function duelRecords(root) {
   return records;
 }
 
+/**
+ * The teammate records before 1994, which the teammate graph (from 1994) does not hold, counted as it counts them: in qualifying the faster time
+ * of the two in the same car, in the race the better place when both were classified. The cars are those of the historical ratings.
+ */
+async function historicalDuelRecords(root, records) {
+  const table = async (name) => csv(await readFile(join(root, 'data', name), 'utf8'));
+  const [results, races, constructors, qualifying, cars, history] = await Promise.all(
+    ['results.csv', 'races.csv', 'constructors.csv', 'qualifying.csv', 'cars-1950-1993.csv', 'qualifying-1950-1993.csv'].map(table),
+  );
+  const raw = withHistoricalEntries({ results, constructors, qualifying }, { cars, qualifying: history });
+  const raceOf = new Map(races.map((race) => [String(race.raceId), race]));
+  const early = (row) => {
+    const race = raceOf.get(String(row.raceId));
+    return race && +race.year < FIRST_YEAR && !isExcludedRace(race);
+  };
+  const byRace = new Map();
+  for (const row of raw.results.filter(early)) byRace.set(String(row.raceId), [...(byRace.get(String(row.raceId)) ?? []), row]);
+  const times = new Map();
+  for (const row of raw.qualifying.filter(early)) times.set(`${row.raceId}|${row.driverId}`, parseQualTime(row.q1));
+  const add = (key, winner, kind) => {
+    if (!records.has(key)) {
+      const [low, high] = key.split(':');
+      records.set(key, { [low]: { qualifying: 0, races: 0 }, [high]: { qualifying: 0, races: 0 } });
+    }
+    records.get(key)[winner][kind]++;
+  };
+  for (const [raceId, rows] of byRace) {
+    const kept = separateEntries(rows.map((row) => ({ ...row, driverId: String(row.driverId), constructorId: String(row.constructorId) })));
+    for (let i = 0; i < kept.length; i++)
+      for (let j = i + 1; j < kept.length; j++) {
+        const [x, y] = [kept[i], kept[j]];
+        if (x.constructorId !== y.constructorId) continue;
+        const key = [x.driverId, y.driverId].sort().join(':');
+        const [tx, ty] = [times.get(`${raceId}|${x.driverId}`), times.get(`${raceId}|${y.driverId}`)];
+        if (tx > 0 && ty > 0 && tx !== ty) add(key, tx < ty ? x.driverId : y.driverId, 'qualifying');
+        const [px, py] = [x.position, y.position].map((value) => (/^\d+$/.test(String(value)) ? Number(value) : null));
+        if (px && py && px !== py) add(key, px < py ? x.driverId : y.driverId, 'races');
+      }
+  }
+  return records;
+}
+
 /** How many of `dates` (sorted) are on or before `date`. */
 function countUpTo(dates, date) {
   let low = 0;
@@ -89,6 +133,7 @@ export async function readRatings(root) {
     read('model.json'),
   ]);
   const historical = withAnnualUncertainty(retrospective.model);
+  const profiles = { ...retrospective.driverProfiles, ...filtered.driverProfiles }; // (the historical file has the drivers rated only before 1994)
   const display = centredRatings(historical, reference, retrospective.refitHash);
   const people = new Map(csv(await readFile(join(root, 'data/drivers.csv'), 'utf8')).map((person) => [person.driverId, person]));
   const starts = await startDates(root);
@@ -136,11 +181,18 @@ export async function readRatings(root) {
         }
   }
 
-  // addresses, unique (a name shared by two people would take the id of the second)
+  // addresses, unique (a name shared by two people would take the id of the second). Those rated from 1994 are given theirs first, in the
+  // order they first appear from 1994, so the ratings reaching back to 1950 changed no address; one rated only before shares a name with the
+  // year it first appears (the Mercedes of 1954 is /teams/mercedes-1954).
   const assign = (entities, prefix) => {
     const taken = new Set();
-    for (const entity of entities) {
+    const firstFrom = (entity) => entity.rows.find((row) => row.year >= FIRST_YEAR)?.date ?? null;
+    const all = [...entities];
+    const modern = all.filter(firstFrom).sort((x, y) => (firstFrom(x) < firstFrom(y) ? -1 : firstFrom(x) > firstFrom(y) ? 1 : 0));
+    const earlier = all.filter((entity) => !firstFrom(entity));
+    for (const entity of [...modern, ...earlier]) {
       let name = addressName(entity.name);
+      if (taken.has(name)) name = firstFrom(entity) ? `${name}-${entity.id}` : `${name}-${entity.rows[0].year}`;
       if (taken.has(name)) name = `${name}-${entity.id}`;
       taken.add(name);
       entity.path = `${prefix}/${name}`;
@@ -148,7 +200,7 @@ export async function readRatings(root) {
   };
   assign(drivers.values(), '/drivers');
   assign(teams.values(), '/teams');
-  const records = await duelRecords(root);
+  const records = await historicalDuelRecords(root, await duelRecords(root));
   for (const pair of pairs.values()) {
     pair.record = records.get(`${pair.a}:${pair.b}`) ?? { [pair.a]: { qualifying: 0, races: 0 }, [pair.b]: { qualifying: 0, races: 0 } };
     pair.drivers = [drivers.get(pair.a), drivers.get(pair.b)].sort((x, y) => (x.path < y.path ? -1 : 1));
@@ -171,9 +223,31 @@ export async function readRatings(root) {
     team.first = team.rows[0].year;
     team.last = team.latest.year;
   }
+  // a name two drivers or two cars share (the Maserati of 1950 and of 1957) is told apart by the years, in the titles of their pages
+  for (const entities of [drivers, teams]) {
+    const count = new Map();
+    for (const entity of entities.values()) count.set(entity.name, (count.get(entity.name) ?? 0) + 1);
+    for (const entity of entities.values())
+      entity.titleName =
+        count.get(entity.name) > 1
+          ? `${entity.name} ${entity.first === entity.last ? entity.first : `${entity.first}–${entity.last}`}`
+          : entity.name;
+  }
   const latest = display.snaps.at(-1);
-  // the pairs of drivers compared on a page of their own: the duels the questions of the front page may ask about (question-pool.js)
-  const comparisons = comparedPairs(display, filtered.driverProfiles, INSIGHTS_DATA.champions).map(({ ids, path }) => {
+  // the pairs of drivers compared on a page of their own: the duels the questions of the front page may ask about (question-pool.js), and every
+  // pair that has had a page (tools/published-comparison-addresses.json), so that no address once published is lost when the questions change (a
+  // pair with a page of teammates has that page instead)
+  const byPath = new Map([...drivers.values()].map((driver) => [driver.path.replace('/drivers/', ''), driver.id]));
+  const published = JSON.parse(await readFile(join(root, 'tools/published-comparison-addresses.json'), 'utf8')).flatMap((path) => {
+    const ids = path
+      .replace('/compare/', '')
+      .split('-vs-')
+      .map((name) => byPath.get(name));
+    const together = pairs.get([...ids].sort().join(':'))?.races.length ?? 0;
+    return ids.length === 2 && ids.every(Boolean) && together < TEAMMATE_PAGE_MINIMUM_RACES ? [{ ids, path }] : [];
+  });
+  const compared = new Map([...comparedPairs(display, profiles, INSIGHTS_DATA.champions), ...published].map((pair) => [pair.path, pair]));
+  const comparisons = [...compared.values()].map(({ ids, path }) => {
     const pair = ids.map((id) => drivers.get(id)).sort((x, y) => (x.path < y.path ? -1 : 1));
     if (comparisonPath(pair[0].path, pair[1].path) !== path) throw Error(`the front page and the build give ${path} different addresses`);
     return { path, drivers: pair };
@@ -208,8 +282,8 @@ export async function readRatings(root) {
     pairs,
     comparisons,
     seasons,
-    questions: questionPool(display, filtered.driverProfiles, INSIGHTS_DATA.champions), // the front page's, which it reads before the ratings
-    models: { historical: withHistories(historical), filtered: filtered.model }, // for the forecasts of the head to head
+    questions: questionPool(display, profiles, INSIGHTS_DATA.champions), // the front page's, which it reads before the ratings
+    models: { historical: display, filtered: filtered.model }, // for the forecasts of the head to head: the displayed (era-adjusted) ratings
     lastRace: filtered.lastRace,
     firstDate: display.snaps[0].date,
     current: {
@@ -415,7 +489,7 @@ function driverPage(ratings, driver, base) {
   return page({
     base,
     path: driver.path,
-    title: pageTitle(`${driver.name} F1 driver rating`),
+    title: pageTitle(`${driver.titleName} F1 driver rating`),
     description: `How good is ${driver.name} with the car taken out? ${driver.name}'s Formula 1 driver rating ${yearSpan(driver.first, driver.last)}, the peak, and the gap to every teammate.`,
     trail: [
       ['Drivers', '/drivers'],
@@ -427,7 +501,7 @@ function driverPage(ratings, driver, base) {
       {
         '@context': 'https://schema.org',
         '@type': 'ProfilePage',
-        name: pageTitle(`${driver.name} F1 driver rating`),
+        name: pageTitle(`${driver.titleName} F1 driver rating`),
         url: new URL(driver.path, base).href,
         mainEntity: { '@type': 'Person', name: driver.name, ...(driver.nationality ? { nationality: driver.nationality } : {}) },
       },
@@ -502,8 +576,8 @@ function teamPage(ratings, team, base) {
   return page({
     base,
     path: team.path,
-    title: pageTitle(`${team.name} F1 car rating`),
-    description: `How fast was the ${team.name} car with the drivers taken out? The ${team.name} Formula 1 car rating ${yearSpan(team.first, team.last)}, its peak and its drivers.`,
+    title: pageTitle(`${team.titleName} F1 car rating`),
+    description: `How fast was the ${team.titleName} car with the drivers taken out? The ${team.name} Formula 1 car rating ${yearSpan(team.first, team.last)}, its peak and its drivers.`,
     trail: [
       ['Teams', '/teams'],
       [team.name, team.path],
@@ -548,7 +622,7 @@ function driverIndex(ratings, base) {
   const content = [
     listHeading(
       'F1 driver ratings',
-      `Every Formula 1 driver since 1994, rated with the car taken out. Who is the best of all time? <a href="${insightPath('driver-peak-ratings')}">The ranking</a>.`,
+      `Every Formula 1 driver since 1950, rated with the car taken out. Who is the best of all time? <a href="${insightPath('driver-peak-ratings')}">The ranking</a>.`,
     ),
     panel('The current grid', currentTable(ratings, 'drivers')),
     panel(
@@ -557,7 +631,7 @@ function driverIndex(ratings, base) {
       `By the highest rating, counted after ${DRIVER_PEAK_MINIMUM_STARTS} Grand Prix starts. <a href="${insightPath('driver-peak-ratings')}">The full ranking</a>.`,
     ),
     panel(
-      'Every driver since 1994',
+      'Every driver since 1950',
       searchList(everyone, 'driver', 'drivers'),
       'Two drivers side by side: <a href="/head-to-head">head to head</a>. Every pair of teammates: <a href="/teammates">teammates compared</a>.',
     ),
@@ -565,8 +639,8 @@ function driverIndex(ratings, base) {
   return page({
     base,
     path: '/drivers',
-    title: pageTitle('F1 driver ratings: every driver since 1994'),
-    description: `Every Formula 1 driver since 1994 rated with the car taken out: the current grid, the ten best of all time and all ${everyone.length} drivers.`,
+    title: pageTitle('F1 driver ratings: every driver since 1950'),
+    description: `Every Formula 1 driver since 1950 rated with the car taken out: the current grid, the ten best of all time and all ${everyone.length} drivers.`,
     trail: [['Drivers', '/drivers']],
     content,
   });
@@ -577,21 +651,21 @@ function teamIndex(ratings, base) {
   const content = [
     listHeading(
       'F1 car ratings',
-      `Every Formula 1 car since 1994, rated with the drivers taken out. Which was the best of all time? <a href="${insightPath('car-peak-ratings')}">The ranking</a>.`,
+      `Every Formula 1 car since 1950, rated with the drivers taken out. Which was the best of all time? <a href="${insightPath('car-peak-ratings')}">The ranking</a>.`,
     ),
     panel('The current cars', currentTable(ratings, 'cars')),
     panel(
       'The ten best of all time',
       topTen(all, 'Car'),
-      `By the highest rating. <a href="${insightPath('car-peak-ratings')}">The full ranking</a>. The fastest car of each season: <a href="/seasons">the seasons since 1994</a>.`,
+      `By the highest rating. <a href="${insightPath('car-peak-ratings')}">The full ranking</a>. The fastest car of each season: <a href="/seasons">the seasons since 1950</a>.`,
     ),
-    panel('Every team since 1994', searchList(all, 'team', 'teams')),
+    panel('Every team since 1950', searchList(all, 'team', 'teams')),
   ].join('\n');
   return page({
     base,
     path: '/teams',
-    title: pageTitle('F1 car ratings: every team since 1994'),
-    description: `Every Formula 1 car since 1994 rated with the drivers taken out: the current cars, the ten best of all time and all ${all.length} teams.`,
+    title: pageTitle('F1 car ratings: every team since 1950'),
+    description: `Every Formula 1 car since 1950 rated with the drivers taken out: the current cars, the ten best of all time and all ${all.length} teams.`,
     trail: [['Teams', '/teams']],
     content,
   });
@@ -606,7 +680,7 @@ function teammateIndex(ratings, base) {
   const content = [
     listHeading(
       'F1 teammates compared',
-      `Every pair of Formula 1 teammates since 1994 with at least ${TEAMMATE_PAGE_MINIMUM_RACES} races together, most recent first. Who beat a teammate by the most? <a href="${insightPath('teammate-gaps')}">The biggest gaps</a>.`,
+      `Every pair of Formula 1 teammates since 1950 with at least ${TEAMMATE_PAGE_MINIMUM_RACES} races together, most recent first. Who beat a teammate by the most? <a href="${insightPath('teammate-gaps')}">The biggest gaps</a>.`,
     ),
     panel(
       'Every pair of teammates',
@@ -627,8 +701,8 @@ function teammateIndex(ratings, base) {
   return page({
     base,
     path: '/teammates',
-    title: pageTitle('F1 teammates compared: every pair since 1994'),
-    description: `Every pair of Formula 1 teammates since 1994 compared by driver rating: ${pairs.length} pairings, and who was the better driver in the same car.`,
+    title: pageTitle('F1 teammates compared: every pair since 1950'),
+    description: `Every pair of Formula 1 teammates since 1950 compared by driver rating: ${pairs.length} pairings, and who was the better driver in the same car.`,
     trail: [['Teammates', '/teammates']],
     content,
   });
@@ -758,7 +832,7 @@ function headToHeadIndex(ratings, base) {
   const content = [
     `      <section class="document-panel profile" id="headToHeadIndex">
         <h1 class="list-title">F1 head to head</h1>
-        <p class="profile-meta">Any two Formula 1 drivers since 1994: who is better, and who would finish ahead in the same car. Choose two.</p>
+        <p class="profile-meta">Any two Formula 1 drivers since 1950: who is better, and who would finish ahead in the same car. Choose two.</p>
         <form class="pair-pick" action="/head-to-head" method="get">
           <label><span class="sr-only">First driver</span><select name="a">${options(grid[0])}</select></label>
           <span class="pair-pick-versus" aria-hidden="true">vs</span>
@@ -770,7 +844,7 @@ function headToHeadIndex(ratings, base) {
     panel(
       `Teammates in ${ratings.current.weekend.year}`,
       `<ul class="driver-list">${currentTeammates.map(pairLink).join('')}</ul>`,
-      'Every pair since 1994: <a href="/teammates">teammates compared</a>.',
+      'Every pair since 1950: <a href="/teammates">teammates compared</a>.',
     ),
   ].join('\n');
   return page({
@@ -778,7 +852,7 @@ function headToHeadIndex(ratings, base) {
     path: '/head-to-head',
     title: pageTitle('F1 head to head: compare any two drivers'),
     description:
-      'Who is the better Formula 1 driver? Any two drivers since 1994, compared with the car taken out: who would finish ahead in the same car, at their best.',
+      'Who is the better Formula 1 driver? Any two drivers since 1950, compared with the car taken out: who would finish ahead in the same car, at their best.',
     trail: [['Head to head', '/head-to-head']],
     content,
   });
@@ -862,7 +936,7 @@ function seasonIndex(ratings, base) {
   return page({
     base,
     path: '/seasons',
-    title: pageTitle('The best F1 driver of each season since 1994'),
+    title: pageTitle('The best F1 driver of each season since 1950'),
     description: `Who was the best Formula 1 driver of each season, and the fastest car? Every season since ${ratings.seasons[0].year}, rated with the car and the driver separated.`,
     trail: [['Seasons', '/seasons']],
     content,

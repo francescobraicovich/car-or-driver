@@ -109,6 +109,7 @@ export const ABOUT_HTML = String.raw`
     <tbody>
       <tr><th scope="row" class="left"><a href="https://github.com/TracingInsights/RaceData" rel="noopener noreferrer">TracingInsights/RaceData</a></th><td class="left">The collection of CSV tables this site was computed from (results, qualifying, races, drivers, constructors, lap times, circuits).</td><td class="left">CC0 1.0, as stated by that project.</td></tr>
       <tr><th scope="row" class="left"><a href="https://github.com/jolpica/jolpica-f1" rel="noopener noreferrer">Jolpica-F1</a> (offers endpoints compatible with the Ergast Developer API)</th><td class="left">An open source of Formula 1 results that RaceData lists among its sources.</td><td class="left"><a href="https://github.com/jolpica/jolpica-f1/blob/main/TERMS.md" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>: free for non-commercial use; commercial use needs the maintainers' permission.</td></tr>
+      <tr><th scope="row" class="left"><a href="https://github.com/f1db/f1db" rel="noopener noreferrer">F1DB</a></th><td class="left">For the years before 1994, which the tables above lack: the team that ran every car and every qualifying time. Used only by the historical ratings; the drivers were matched to the tables above and the Indianapolis 500 was left out.</td><td class="left"><a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">CC BY 4.0</a>: free to share and adapt with credit.</td></tr>
       <tr><th scope="row" class="left">Kaggle datasets "Formula 1 Race Data" and "Formula 1 Race Events" by J. Trotman</th><td class="left">Two Kaggle datasets that RaceData lists among its sources.</td><td class="left">CC0, as stated by RaceData. Datasets of this kind are reported to derive from the Ergast database, whose terms are reported to have been non-commercial; those terms are no longer online, so I could not check them.</td></tr>
     </tbody>
   </table>
@@ -116,14 +117,14 @@ export const ABOUT_HTML = String.raw`
 <p>
   RaceData states CC0 for what it publishes but also credits Jolpica and Ergast; Jolpica states that its data is CC BY-NC-SA 4.0, and RaceData does not say which table comes from which source. I cannot tell from here, so this site follows the <b>strictest</b> of the licences involved: it is <b>non-commercial</b> and it credits all of them.
 </p>
-<p><b>Credit.</b> "Race data: Ergast / Jolpica-F1, Kaggle datasets by J. Trotman, and TracingInsights/RaceData; used under CC BY-NC-SA 4.0. Changed: the results were converted into ratings, forecasts and findings by {{operatorName}}."</p>
+<p><b>Credit.</b> "Race data: Ergast / Jolpica-F1, Kaggle datasets by J. Trotman, and TracingInsights/RaceData; used under CC BY-NC-SA 4.0. Entrants and qualifying times before 1994: F1DB, used under CC BY 4.0. Changed: the results were converted into ratings, forecasts and findings by {{operatorName}}."</p>
 
 <h3>Licence of what this site publishes</h3>
 <p>
   The ratings, the findings, the charts and the data files the site publishes (<code>model-latest.json</code>, <code>model.json</code>, <code>retrospective-latest.json</code>, <code>retrospective.json</code> and the files of laps in <code>race-laps/</code>) are derived from the data above, so they are shared under the same terms: <a href="{{dataLicenceUrl}}" rel="noopener noreferrer">{{dataLicenceName}}</a>. In short, you may copy, share and adapt them if you give credit (the credit above, and a link to this site), say what you changed, do not use them commercially, and share what you make from them under the same licence.
 </p>
 <p>The text and the charts are shared under the same licence. The program code is open source under the MIT licence: <a href="{{repositoryUrl}}" rel="noopener noreferrer">the source code is on GitHub</a>. The third-party components listed below keep their own licences.</p>
-<p>To cite this site: {{operatorName}} (2026), <i>{{name}}: ratings of Formula 1 drivers and cars since 1994</i>, <span id="citationAddress"></span>.</p>
+<p>To cite this site: {{operatorName}} (2026), <i>{{name}}: ratings of Formula 1 drivers and cars since 1950</i>, <span id="citationAddress"></span>.</p>
 
 <h3>Software and fonts that come with the site</h3>
 <p>These are served from this site's own address, so your browser contacts no one else. Each keeps its own licence, and the licence texts are published with the files.</p>

@@ -128,12 +128,12 @@ check(
 );
 check('model built', ready);
 check(
-  'the first-screen and complete-history ratings agree, while forecast state stays raw',
+  'the first-screen and complete-history ratings agree, and the displayed ratings carry the historical forecast state (for the head to head)',
   await evaluate(`import('/js/state.js').then(({ state }) => {
     const first = window.initialDisplayedRatings;
     const full = state.displayModel.snaps.at(-1);
     return first && ['drivers', 'cars'].every((kind) => JSON.stringify(first[kind]) === JSON.stringify(full[kind])) &&
-      state.model.params.ratingReference === 'model-prior' && !!state.model.forecastState && !state.displayModel.forecastState &&
+      state.model.params.ratingReference === 'model-prior' && !!state.model.forecastState && state.displayModel.forecastState === state.retrospectiveModel.forecastState &&
       state.model.snaps.at(-1).drivers[0].overall !== full.drivers[0].overall;
   })`),
 );
@@ -580,7 +580,7 @@ check(
 );
 // The largest historical field stays accessible within a short laptop viewport.
 await evaluate(
-  "import('/js/state.js').then(({ state }) => { const sizes = state.model.snaps.map((snap) => snap.drivers.length); window.__crowded = sizes.indexOf(Math.max(...sizes)); })",
+  "import('/js/state.js').then(({ state }) => { const sizes = state.displayModel.snaps.map((snap) => snap.drivers.length); window.__crowded = sizes.indexOf(Math.max(...sizes)); })",
 );
 await sleep(300);
 const crowded = await evaluate('window.__crowded');
@@ -897,7 +897,7 @@ await evaluate("document.getElementById('ratingsDrivers').click()");
 await sleep(300);
 // a circuit with no outline (Korea) shows no race; the ratings are as usual
 await evaluate(
-  "import('/js/state.js').then(({ state }) => { window.__korea = state.model.snaps.findIndex((snap) => snap.year === 2012 && /Korean/.test(snap.name)); window.__monaco = state.model.snaps.findIndex((snap) => snap.year === 2024 && /Monaco/.test(snap.name)); })",
+  "import('/js/state.js').then(({ state }) => { window.__korea = state.displayModel.snaps.findIndex((snap) => snap.year === 2012 && /Korean/.test(snap.name)); window.__monaco = state.displayModel.snaps.findIndex((snap) => snap.year === 2024 && /Monaco/.test(snap.name)); })",
 );
 await sleep(300);
 const korea = await evaluate('window.__korea');
@@ -1039,9 +1039,11 @@ check(
 
 // The bar-chart race: the rows stay from one weekend (or one rating) to the next, glide to their new places, their bars grow, a driver who joins
 // fades in, the reference line glides; the order in the document follows when they have settled; nothing glides under reduced motion
+// the weekends of the slider start in 1950; these checks count them from the first weekend of the filtered model, in 1994
+const before1994 = await evaluate("import('/js/state.js').then(({ state }) => state.displayModel.snaps.length - state.model.snaps.length)");
 const slideTo = (index) =>
   evaluate(
-    `(() => { const slider = document.getElementById('ratingsScrub'); slider.value = ${index}; slider.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+    `(() => { const slider = document.getElementById('ratingsScrub'); slider.value = ${index + before1994}; slider.dispatchEvent(new Event('input', { bubbles: true })); })()`,
   );
 const changeMetric = (metric) =>
   evaluate(
@@ -1112,7 +1114,7 @@ const joining = await evaluate(
   `(() => {
     const slider = document.getElementById('ratingsScrub');
     const ids = new Set([...document.querySelectorAll('#ratingsList .ledger-row')].map((row) => row.dataset.id));
-    slider.value = 300;
+    slider.value = ${300 + before1994};
     slider.dispatchEvent(new Event('input', { bubbles: true }));
     const items = [...document.querySelectorAll('#ratingsList > li')];
     const fresh = items.filter((item) => !ids.has(item.firstElementChild.dataset.id));
@@ -1250,7 +1252,8 @@ const offered = (query) =>
     input.dispatchEvent(new Event('input', { bubbles: true }));
     return [...document.querySelectorAll('#historyChips .series-picker-list button')].map((b) => b.textContent);
   })()`);
-const aston = await offered('Aston');
+// (the Aston Martin of 1959–1960, a car of its own, is offered too)
+const aston = (await offered('Aston Martin')).filter((name) => /20\d\d$/.test(name));
 const racing = await offered('Racing Point');
 check(
   'a renamed team is one car in History',
@@ -1260,7 +1263,7 @@ check(
 await evaluate("document.getElementById('historyDrivers').click()");
 await evaluate(`(() => {
   const input = document.getElementById('historyFrom');
-  input.value = String(2016 - 1994);
+  input.value = String(2016 - 1950); // (the seasons of History start in 1950)
   input.dispatchEvent(new Event('input', { bubbles: true }));
 })()`);
 await evaluate("document.querySelector('#historyChips .series-picker input').focus()");
@@ -1278,8 +1281,8 @@ const schumacherRect = await evaluate(`(() => {
 await click(schumacherRect.x + schumacherRect.width / 2, schumacherRect.y + schumacherRect.height / 2);
 check(
   'adding an earlier driver extends the History plot and season controls',
-  (await evaluate("document.getElementById('historyRangeLabel').textContent")) === 'Seasons 1994–2026' &&
-    (await evaluate("document.getElementById('historyFrom').value")) === '0' &&
+  (await evaluate("document.getElementById('historyRangeLabel').textContent")) === 'Seasons 1991–2026' &&
+    (await evaluate("document.getElementById('historyFrom').value")) === String(1991 - 1950) &&
     (await evaluate("document.getElementById('historyChips').textContent")).includes('Michael Schumacher'),
 );
 

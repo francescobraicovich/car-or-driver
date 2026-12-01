@@ -7,7 +7,8 @@ import { existsSync, statSync } from 'node:fs';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readRatings } from '../tools/driver-and-team-pages.mjs';
+import { DRIVER_PEAK_MINIMUM_STARTS, readRatings } from '../tools/driver-and-team-pages.mjs';
+import { sustainedPeak } from '../site/js/sustained-peak.js';
 import { INSIGHTS_DATA } from '../site/js/insights-data.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -176,8 +177,8 @@ try {
     'two drivers with a teammates page are compared there, not twice',
   );
   const seasonPages = (await readdir(join(DIST, 'seasons'))).filter((name) => name.endsWith('.html')).sort();
-  assert.equal(seasonPages[0], '1994.html', 'the seasons start with the ratings');
-  assert.equal(seasonPages.length, Number(seasonPages.at(-1).slice(0, 4)) - 1993, 'every season has a page');
+  assert.equal(seasonPages[0], '1950.html', 'the seasons start with the ratings');
+  assert.equal(seasonPages.length, Number(seasonPages.at(-1).slice(0, 4)) - 1949, 'every season has a page');
   const season = await readFile(fileAt('/seasons/2021'), 'utf8');
   assert.ok(season.includes('<h1 class="list-title">Who was the best F1 driver in 2021?</h1>'), 'a season is named as the question');
   const [, leader] =
@@ -190,18 +191,27 @@ try {
   await rm(DIST, { recursive: true, force: true });
 }
 
-// the drivers' and the cars' highest and lowest ratings are those of the Insights (the same displayed ratings, the same 20-start rule)
+// the drivers' and the cars' highest and lowest ratings are those of the Insights (the same displayed ratings; the highest a run of races, a
+// driver's after the same 20 starts; the lowest a single weekend)
 const ratings = await readRatings(ROOT);
-for (const [list, entities, field] of [
-  ['driverHigh', ratings.drivers, 'peak'],
-  ['driverLow', ratings.drivers, 'lowest'],
-  ['carHigh', ratings.teams, 'peak'],
-  ['carLow', ratings.teams, 'lowest'],
+for (const [list, entities, highest] of [
+  ['driverHigh', ratings.drivers, true],
+  ['driverLow', ratings.drivers, false],
+  ['carHigh', ratings.teams, true],
+  ['carLow', ratings.teams, false],
 ])
   for (const entry of INSIGHTS_DATA.ratingExtremes[list]) {
-    const found = [...entities.values()].find((entity) => entity.name === entry.name)?.[field];
+    // (two cars of different eras can share a name: the one whose peak or low is this entry)
+    const found = [...entities.values()]
+      .filter((entity) => entity.name === entry.name)
+      .map((entity) => {
+        if (!highest) return { rating: entity.lowest.rating, last: entity.lowest };
+        const minimum = entities === ratings.drivers ? DRIVER_PEAK_MINIMUM_STARTS : 0;
+        return sustainedPeak(entity.rows.filter((row) => (row.starts ?? minimum) >= minimum));
+      })
+      .find((value) => value?.last.year === entry.year && value.last.grandPrix === entry.grandPrix);
     assert.ok(
-      found && Math.round(found.rating * 10) / 10 === entry.rating && found.year === entry.year && found.grandPrix === entry.grandPrix,
+      found && Math.round(found.rating * 10) / 10 === entry.rating,
       `${list}: ${entry.name} ${entry.rating} after the ${entry.year} ${entry.grandPrix}`,
     );
   }

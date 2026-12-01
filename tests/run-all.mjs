@@ -11,6 +11,7 @@ const TESTS = [
   'test-short-race.mjs',
   'test-lap-overlap.mjs',
   'test-weekend-integrity.mjs',
+  'test-historical-entries.mjs',
   'test-evidence-integrity.mjs',
   'test-backtest-integrity.mjs',
   'test-charts.mjs',

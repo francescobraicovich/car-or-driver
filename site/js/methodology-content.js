@@ -62,7 +62,7 @@ export const CONTENT_HTML = String.raw`
 
   <h4>Coverage by era</h4>
   <p>
-    The tables reach back to different years: results to 1950, race lap times to 1982 and qualifying times to 1994. The ratings therefore start in 1994, the first season with all three. The chronological run of <a href="#" data-jump="method-filter">Section 6</a> covers <span id="methodologyCoverage">every Grand Prix weekend since 1994</span>. The historical run of <a href="#" data-jump="method-history">Section 7</a> also reads the results and race laps of 1990 to 1993 to give the ratings of 1994 a running start.
+    The tables reach back to different years: results to 1950, race lap times to 1982 and qualifying times to 1994. The chronological run of <a href="#" data-jump="method-filter">Section 6</a>, which makes the forecasts, starts in 1994, the first season with all three, and covers <span id="methodologyCoverage">every Grand Prix weekend since 1994</span>. The historical run of <a href="#" data-jump="method-history">Section 7</a>, which gives the past ratings, covers every Grand Prix since 1950. For the years before 1994 it reads two more tables, from a second source, <a href="https://github.com/f1db/f1db" rel="noopener noreferrer">F1DB</a>: the team that ran every car, and every qualifying time. Before lap times begin, in 1982, its race pace comes from the gap in race time between two drivers who finished on the lead lap. The Indianapolis 500, part of the championship from 1950 to 1960 but raced by almost none of the Grand Prix drivers, is left out.
   </p>
 
   <h4>What is missing or deliberately unused</h4>
@@ -102,7 +102,7 @@ export const CONTENT_HTML = String.raw`
     The pace ratings use the same points for time. Internally a time gap is counted in units of 0.3% of a lap, and one point is <span data-math>1/32.6</span> of that unit, so one point is about 0.0092% of a lap. A 10-point gap in qualifying pace is therefore about 0.09% of a lap, or 0.08 seconds on a 90-second lap. The odds reading applies to overall strength only.
   </p>
 
-  <h4>Differences add up: one scale for everyone since 1994</h4>
+  <h4>Differences add up: one scale for everyone since 1950</h4>
   <p>
     Because the odds depend only on the difference between strengths, differences add. If A is 20 points stronger than B and B is 10 points stronger than C, then A is 30 points stronger than C, a 71.5% chance, even if A and C never raced each other. This additivity lets results from many different pairs combine into one scale covering every driver and every car since 1994.
   </p>
@@ -369,14 +369,17 @@ export const CONTENT_HTML = String.raw`
     The first sum holds each newcomer near its starting belief, the second penalises steps between weekends according to their expected size, and the third is the evidence. A strength is represented only at the weekends where its driver or car appears, and the steps between two appearances are combined exactly, since a sum of Gaussian steps is Gaussian. The minimum is found by Newton's method on a sparse system. For a model with Gaussian observations, this path would coincide with the output of a Kalman smoother <a class="cite" href="#" data-jump="ref-4">[4]</a>; here it is the mode of the joint posterior, computed directly.
   </p>
 
-  <h4>Starting in 1990 to give 1994 a running start</h4>
+  <h4>Reaching back to 1950</h4>
   <p>
-    At the beginning of any history every rating rests on the starting beliefs, so the first weekends are the least informed. The historical run therefore starts four seasons early, in 1990, reading the results and race laps of 1990 to 1993; qualifying times do not exist for those years. The pages show ratings from 1994 only.
+    The historical run starts at the first Grand Prix of the championship, the 1950 British Grand Prix. Before 1994 the race tables name only the maker of each chassis, often together with its engine: a privateer's Cooper and the works Cooper would be teammates, and Team Lotus would become two cars when it raced Climax and BRM engines in the same season. Each car is therefore the chassis and the team that ran it, from F1DB's entry lists. The team that entered a chassis most often in a season is its works team and carries the maker's car; when the maker raced on into 1994 it is the same car as in the later ratings. A car shared by two drivers in one race, common in the 1950s, gives no result to either of them, and a driver entered in two cars keeps the better-classified one. From 1994 the evidence is exactly that of the chronological run.
+  </p>
+  <p>
+    At the beginning of any history every rating rests on the starting beliefs, so the first seasons, from 1950, are the least informed. Before 1982 race pace rests only on the drivers who finished on the lead lap, often a handful, so the race ratings of those years learn mostly from qualifying and the finishing order.
   </p>
 
   <h4>The latest weekend: where the two runs meet</h4>
   <p>
-    No later race can inform the most recent weekend, so the pages show the chronological run's ratings for the latest weekend and the historical run's ratings for every weekend before it. The two runs agree closely near the end of the record and less further back. Measuring each driver against the leading field of the same run, the median difference between the two runs is a few points in the latest seasons and between about 6 and 16 points in the seasons from 1994 to 2022. Because the two estimates meet at the latest weekend, the last step of a line on the History page joins two runs, and it can show a small jump that no single race explains.
+    No later race can inform the most recent weekend, so the pages show the chronological run's ratings for the latest weekend and the historical run's ratings for every weekend before it. The two runs agree closely near the end of the record and less further back. Measuring each driver against the leading field of the same run, the median difference between the two runs is a few points in the latest seasons and between about 6 and 19 points in the seasons from 1994 to 2022. Because the two estimates meet at the latest weekend, the last step of a line on the History page joins two runs, and it can show a small jump that no single race explains.
   </p>
 
   <h4>Which pages use which run</h4>
@@ -396,12 +399,21 @@ export const CONTENT_HTML = String.raw`
   </p>
   <p class="method-equation" data-math-display>B_0=\mu_0,\qquad B_t=(1-\alpha)\,B_{t-1}+\alpha\,\mu_{t-1},\qquad \alpha=1-2^{-1/20}.</p>
   <p>
-    Each weekend the benchmark thus moves about 3.4% of the way toward the previous weekend's median, and the influence of any one weekend halves over 20 weekends. A raw rating <span data-math>r_t</span> is displayed as <span data-math>1000+r_t-B_t</span>. The field has a fixed size because grids have not: 28 drivers entered in 1994 and 22 in 2026, so backmarkers below the leading group do not move the benchmark. Equal displayed ratings in different decades therefore mean equal standing relative to the leading field of their own time.
+    Each weekend the benchmark thus moves about 3.4% of the way toward the previous weekend's median, and the influence of any one weekend halves over 20 weekends. The field has a fixed size because grids have not: 28 drivers entered in 1994 and 22 in 2026, so backmarkers below the leading group do not move the benchmark.
   </p>
 
-  <h4>The start of history: why 1994–95 is sensitive</h4>
+  <h4>Comparing eras: a point worth the same in every decade</h4>
   <p>
-    At the start of the record the two runs can differ sharply. At the 1994 Brazilian Grand Prix, the first weekend the pages show, the chronological run still rates almost everyone near the starting value: it places Ayrton Senna 1.2 points ahead of Michael Schumacher, and its cars span 104 points. With all later races, the historical run places Schumacher 42 points ahead of Senna and spreads the cars over 355 points, from Williams down to Pacific. Both readings come from the same model. The historical one is better informed, but at the start of the record it also depends most on its assumptions, since the 1990–1993 warm-up has no qualifying and the starting beliefs carry more weight there than anywhere else. The ratings of 1994 and 1995 are consequently the least certain on the site, including the extreme ratings of those seasons shown on the Insights page.
+    A common level is not enough. The leading drivers of the 1950s were about twice as far apart in rating as those of today: fields were smaller, uneven and part amateur, and the sport has since closed up. The same distance in talent above the field therefore shows as about twice the points in 1955, and without a correction the all-time lists fill with the 1950s. No race result can separate the two explanations, since drivers of different eras never met, so the pages make an explicit assumption: the leading drivers of every era are equally spread out. Let <span data-math>s_t</span> be the spread of the 10 highest-rated drivers, between their quartiles, smoothed over the weekends before and after with a 60-weekend half-life, and <span data-math>\bar s</span> its average over 2014 to 2025. A driver's rating is displayed as
+  </p>
+  <p class="method-equation" data-math-display>1000+\frac{\bar s}{s_t}\,(r_t-B_t),</p>
+  <p>
+    with its ± scaled the same way. The factor <span data-math>\bar s/s_t</span> is about 0.45 in the 1950s, 0.6 in the early 1990s and close to 1 today. Two measures that do not depend on this choice point the same way: how much a driver's rating rises and falls with age is about 2.3 times as large in points in 1950 to 1969 as since 1994, and 1.5 times in 1970 to 1993, which agrees with the factor; and the qualifying gap between teammates in the same car was 4.4 times as large in the 1950s as in the 2010s, an upper bound, since older cars also varied more from lap to lap. A car's rating keeps its spread, <span data-math>1000+r_t-B_t</span>: how far one car stood above the others is what a car rating measures. Within a weekend the factor scales every driver alike, so it changes no order; it changes only comparisons between eras, the head to head of two drivers of different decades included.
+  </p>
+
+  <h4>Two starts: 1950 and 1994</h4>
+  <p>
+    Where the chronological run starts the two runs can differ sharply. At the 1994 Brazilian Grand Prix, its first weekend, the chronological run still rates almost everyone near the starting value: it places Ayrton Senna 1.2 points ahead of Michael Schumacher, and its cars span 103 points. The historical run, which has the forty-four seasons before and every race after, places Schumacher 17 points ahead of Senna and spreads the cars over 329 points, from Williams down to Pacific. Both readings come from the same model. The historical run has a start of its own, in 1950, where it depends most on its assumptions: the starting beliefs carry more weight there than anywhere else, and the race pace of the years before 1982 rests on a few drivers per race. The ratings of the 1950s are consequently the least certain on the site, including the extreme ratings of those seasons shown on the Insights page.
   </p>
   <figure class="method-figure">
     <div class="method-figure-box" id="methodologyTwoRunsChart"></div>
@@ -568,14 +580,14 @@ export const CONTENT_HTML = String.raw`
     <li>Matching lap numbers does not guarantee matching conditions: traffic, tyres, fuel, weather and strategy still affect the laps kept, and cars on the same numbered lap can run at different times. Race pace is not independent of starting position.</li>
     <li>Finishing order learns only from drivers who finish. Retirements inform the risk records, which do not assign the fault of a collision.</li>
     <li>The comparisons of a weekend are dependent. The weights limit repeated evidence without making the observations independent, and the uncertainty is conditional on those weights.</li>
-    <li>Qualifying times are missing before 1994 and for 16 races of 1996 and 1997, and from 2006 to 2009 the comparisons use Q2 or Q1. Sprint races and weather are not used.</li>
+    <li>Qualifying times before 1994 come from a second source, F1DB, matched to the race tables by car number and surname; they are missing for 16 races of 1996 and 1997, and from 2006 to 2009 the comparisons use Q2 or Q1. Race lap times start in 1982; before then race pace rests on the race times of the drivers on the lead lap. Sprint races and weather are not used.</li>
   </ul>
 
   <h4>Uncertainty</h4>
   <ul>
     <li>The ± is approximate: a Laplace approximation to a weighted likelihood, conditional on the shared-car assumption and on fixed settings whose own uncertainty is not included.</li>
     <li>The ± of past ratings is a yearly average over all drivers or all cars. What-if matchups at past dates treat drivers, cars and dates as independent, so their uncertainty is rough.</li>
-    <li>Early historical ratings depend strongly on the starting beliefs and on the 1990–1993 warm-up, and their bands do not include that sensitivity (<a href="#" data-jump="method-history">Section 7</a>).</li>
+    <li>The ratings of the first seasons, from 1950, depend strongly on the starting beliefs, and before 1982 race pace rests on the few drivers who finished on the lead lap; their bands do not include that sensitivity (<a href="#" data-jump="method-history">Section 7</a>).</li>
     <li>The bands omit any uncertainty in the display benchmark. Displayed ratings from different dates include the movement of the benchmark, so their difference is not the gap a what-if matchup uses.</li>
     <li>Equal ratings in different decades do not establish equal absolute ability across different regulations, machinery and competitors.</li>
   </ul>

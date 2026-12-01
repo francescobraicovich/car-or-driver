@@ -81,7 +81,7 @@ export function initWorkspace() {
   }
 
   function rememberRace() {
-    const snap = state.model?.snaps[state.raceIndex];
+    const snap = state.displayModel?.snaps[state.raceIndex];
     if (snap) {
       raceId = String(snap.raceId);
       raceDate = snap.date;
@@ -90,7 +90,7 @@ export function initWorkspace() {
 
   /** Show the weekend named by the URL (or, failing that, the closest date, or the latest). */
   function restoreRace() {
-    const snaps = state.model?.snaps;
+    const snaps = state.displayModel?.snaps;
     if (!snaps?.length) return;
     let index = snaps.findIndex((snap) => String(snap.raceId) === raceId);
     if (index < 0 && raceDate)
@@ -160,7 +160,7 @@ export function initWorkspace() {
   window.addEventListener('f1:compare-history', (event) => {
     const { entity, ids } = event.detail;
     if (!['driver', 'car'].includes(entity) || !Array.isArray(ids)) return;
-    const snap = state.model?.snaps[state.raceIndex];
+    const snap = state.displayModel?.snaps[state.raceIndex];
     history.compare(event.detail, snap ? +snap.year : history.state.to);
     openView('/history');
   });

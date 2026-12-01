@@ -5,7 +5,7 @@ export const state = {
   retrospectiveModel: null, // historical joint refit, with current estimates kept filtered
   displayModel: null, // dated reference translations for Ratings, History and Graph only
   profiles: {}, // each rated driver's first name, surname and month of birth: { driverId: [forename, surname, 'YYYY-MM'] }
-  raceIndex: 0, // the weekend the ratings page shows (index into model.snaps)
+  raceIndex: 0, // the weekend the ratings page shows (index into displayModel.snaps, which start in 1950; model.snaps start in 1994)
   retrospectiveSourceHash: null, // fingerprint of the historical refit implementation
   modelSourceHash: null, // the fingerprint shared by the ratings and dated graph files
 };

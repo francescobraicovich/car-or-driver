@@ -8,6 +8,7 @@
 // How a race is worked out is in race-replay.js, the speeds in speed-profile.js and the shape of the circuit in track-geometry.js; the circuit outlines
 // (site/assets/tracks.json) and the lap times of each season (data/race-laps/<year>.json) are fetched when they are first needed. No storage; only the
 // site's own files are requested. The race can be paused, and starts paused under reduced motion.
+import { state } from './state.js';
 import { outlineTable, pointAt, smoothPath, startLine } from './track-geometry.js';
 import { lapClock, uniformClock } from './speed-profile.js';
 import { DEFAULT_SPEED, SPEEDS, STOP_SCREEN, buildReplay, gapsAt, progressesAt, screenClock, standingsAt } from './race-replay.js';
@@ -260,6 +261,7 @@ export function initTrack() {
     if ((!view.open && !graph) || (!view.wide && !graph) || !view.snap) return hide();
     const room = parseFloat(getComputedStyle(stage).getPropertyValue('--track-room'));
     if (!graph && !(room >= SMALLEST_ROOM)) return hide();
+    if (!state.model || view.snap.year < state.model.snaps[0].year) return hide(); // (the replays start with the filtered ratings, in 1994)
     const key = view.snap.raceId;
     if (key === view.key && !box.hidden) {
       paintHot();

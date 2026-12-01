@@ -1,0 +1,68 @@
+{
+  "weekends": 537,
+  "heldOutWeekends": 79,
+  "noisyBefore": "1980",
+  "results": [
+    {
+      "factor": 1.0,
+      "heldOutLoss": {
+        "qualifying": 4.048994245610413,
+        "racePace": 2.6298610781077914,
+        "order": 0.583434880438246
+      },
+      "heldOutLossTotal": 7.262290204156451,
+      "leaderSpread1950s": 58.88246833798542,
+      "leaderSpread1980To1993": 38.32137678611064,
+      "spreadRatio": 1.5365436546457023
+    },
+    {
+      "factor": 1.25,
+      "heldOutLoss": {
+        "qualifying": 3.791352627754225,
+        "racePace": 2.625043249398243,
+        "order": 0.552678388143821
+      },
+      "heldOutLossTotal": 6.969074265296289,
+      "leaderSpread1950s": 56.02009310976761,
+      "leaderSpread1980To1993": 38.24892264380752,
+      "spreadRatio": 1.464618850351782
+    },
+    {
+      "factor": 1.5,
+      "heldOutLoss": {
+        "qualifying": 3.661940006196618,
+        "racePace": 2.6691949321966,
+        "order": 0.5411949207972334
+      },
+      "heldOutLossTotal": 6.872329859190451,
+      "leaderSpread1950s": 53.83262217080223,
+      "leaderSpread1980To1993": 38.08999243294561,
+      "spreadRatio": 1.4133009415943116
+    },
+    {
+      "factor": 2.0,
+      "heldOutLoss": {
+        "qualifying": 3.574040674063529,
+        "racePace": 2.804521739955052,
+        "order": 0.5418436078042772
+      },
+      "heldOutLossTotal": 6.920406021822859,
+      "leaderSpread1950s": 50.72609731735747,
+      "leaderSpread1980To1993": 37.74252816208995,
+      "spreadRatio": 1.3440036952349346
+    },
+    {
+      "factor": 2.5,
+      "heldOutLoss": {
+        "qualifying": 3.582470185361023,
+        "racePace": 2.9498921592861547,
+        "order": 0.5531448560749537
+      },
+      "heldOutLossTotal": 7.085507200722131,
+      "leaderSpread1950s": 47.75052610557238,
+      "leaderSpread1980To1993": 37.44334893627288,
+      "spreadRatio": 1.2752739127806627
+    }
+  ],
+  "bestFactor": 1.5
+}

@@ -11,7 +11,7 @@ export const PAGE_METADATA = {
   '/': {
     title: 'Who is the best Car or Driver in F1?',
     description:
-      'Car or Driver separates how much of a Formula 1 result is the driver and how much is the car. Ratings with error bars for every weekend since 1994, head to head forecasts and findings.',
+      'Car or Driver separates how much of a Formula 1 result is the driver and how much is the car. Ratings with error bars for every weekend since 1950, head to head forecasts and findings.',
   },
   '/ratings': {
     title: pageTitle('F1 driver and car ratings, race by race'),
@@ -20,10 +20,10 @@ export const PAGE_METADATA = {
       'Formula 1 driver ratings and car ratings, with error bars, updated after every Grand Prix: who is the best driver once the car is taken out.',
   },
   '/history': {
-    title: pageTitle('F1 driver rating history since 1994'),
+    title: pageTitle('F1 driver rating history since 1950'),
     heading: 'F1 rating history',
     description:
-      'Chart any Formula 1 driver’s or car’s rating over time, weekend by weekend since 1994, and compare drivers across seasons and eras.',
+      'Chart any Formula 1 driver’s or car’s rating over time, weekend by weekend since 1950, and compare drivers across seasons and eras.',
   },
   '/prediction': {
     title: pageTitle('F1 race prediction for the next Grand Prix'),
@@ -41,7 +41,7 @@ export const PAGE_METADATA = {
     title: pageTitle('F1 insights: driver or car, answered with data'),
     heading: 'F1 insights',
     description:
-      'Who is the best Formula 1 driver since 1994, what is the best car, and how much of a result is the car? Findings from driver and car ratings.',
+      'Who is the best Formula 1 driver since 1950, what is the best car, and how much of a result is the car? Findings from driver and car ratings.',
   },
   '/methodology': {
     title: pageTitle('How the F1 driver and car ratings work'),

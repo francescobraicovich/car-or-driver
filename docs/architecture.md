@@ -46,6 +46,7 @@ Core code cannot import interface or research code. Browser-reachable JavaScript
 | Change | Program and verification |
 | --- | --- |
 | Model or race tables | `npm run build:data`, then `npm test`; generated ratings must match a fresh core build |
+| Teams and qualifying times before 1994 | `node tools/import-f1db-history.mjs <folder of the unpacked F1DB CSV release>` rewrites `data/cars-1950-1993.csv` and `data/qualifying-1950-1993.csv` (only the historical ratings read them; `research/retrospective-refit/export_full_history.mjs` joins them through `packages/core/src/historical-entries.js`), then `node tools/build-retrospective.mjs`; `test-historical-entries.mjs` checks the tables and the joins |
 | Insights | `npm run build:findings`; `test-insights.mjs` checks source version and displayed findings |
 | Race replay | `tools/build-race-laps.mjs`; `test-race-laps.mjs` checks recorded crossings and generated files |
 | Circuit shapes | `tools/build-tracks.mjs`; add the licensed GeoJSON source and its `SOURCE_FILES` entry, then run `test-gp-build.mjs` |

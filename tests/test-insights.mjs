@@ -5,6 +5,7 @@ import { deserialize } from '../packages/core/src/json-serialization.js';
 import { centredRatings } from '../site/js/rating-reference.js';
 import { INSIGHTS_DATA } from '../site/js/insights-data.js';
 import { INSIGHT_CARDS, INSIGHT_TOPICS } from '../site/js/insights-cards.js';
+import { SUSTAINED_RACES, sustainedPeak } from '../site/js/sustained-peak.js';
 
 const manifest = JSON.parse(await readFile('data/manifest.json', 'utf8'));
 const modelBytes = await readFile('data/model.json');
@@ -91,8 +92,9 @@ assert.deepEqual(
 for (const topic of INSIGHT_TOPICS) assert.ok(INSIGHT_CARDS.some((card) => card.topic === topic.id));
 // Compare each extreme with the same displayed weekends used by Ratings and History.
 const displayed = centredRatings(retrospective.model, reference, retrospective.refitHash);
-// The four extremes are titled "since 1994".
-assert.equal(displayed.snaps[0].date.slice(0, 4), '1994', 'the displayed ratings start in 1994');
+// The four extremes are titled "since 1950".
+assert.equal(displayed.snaps[0].date.slice(0, 4), '1950', 'the displayed ratings start in 1950');
+assert.equal(INSIGHTS_DATA.ratingExtremes.firstYear, 1950, 'the rating extremes say where their data starts');
 for (const [kind, identity, keys] of [
   ['drivers', 'driverId', ['driverHigh', 'driverLow']],
   ['cars', 'constructorId', ['carHigh', 'carLow']],
@@ -108,29 +110,45 @@ for (const [kind, identity, keys] of [
   for (const [index, key] of keys.entries()) {
     const extremes = INSIGHTS_DATA.ratingExtremes[key];
     assert.equal(extremes.length, 25, `${key} lists 25 entities`);
-    assert.equal(new Set(extremes.map((row) => row.name)).size, extremes.length);
+    // (each entity once, checked below by id: two cars of different eras can share a name, as the Mercedes of 1955 and of 2019 do)
+    assert.equal(new Set(extremes.map((row) => `${row.name}|${row.date}`)).size, extremes.length);
     const minimumStarts = INSIGHTS_DATA.ratingExtremes[`${key}MinimumStarts`];
     const eligible = minimumStarts ? ratings.filter((rating) => startsThrough(rating.id, rating.date) >= minimumStarts) : ratings;
-    const bestById = new Map();
-    for (const rating of eligible) {
-      const previous = bestById.get(rating.id);
-      if (!previous || (index === 0 ? rating.rating > previous.rating : rating.rating < previous.rating)) bestById.set(rating.id, rating);
+    if (index === 0) {
+      // the highest: each entity's best run of SUSTAINED_RACES weekends (sustained-peak.js, as compute-findings.py computes it)
+      assert.equal(INSIGHTS_DATA.ratingExtremes.sustainedRaces, SUSTAINED_RACES);
+      const byId = new Map();
+      for (const rating of eligible) byId.set(rating.id, [...(byId.get(rating.id) ?? []), rating]);
+      const expected = [...byId.values()]
+        .map((records) => sustainedPeak(records))
+        .filter(Boolean)
+        .sort((a, b) => b.rating - a.rating)
+        .slice(0, 25);
+      assert.deepEqual(
+        extremes.map((row) => [row.name, row.date, row.fromYear]),
+        expected.map((run) => [run.last.name, run.last.date, run.first.date.slice(0, 4) * 1]),
+        `${key}: top 25 sustained peaks`,
+      );
+      for (const [position, row] of extremes.entries()) {
+        assert.ok(Math.abs(row.rating - expected[position].rating) < 0.056, `${key}: ${row.name}`);
+        assert.ok(row.places[0] <= position + 1 && position + 1 <= row.places[1], `${key}: ${row.name} is within its range of places`);
+        if (kind === 'drivers') assert.ok(row.dominance > 0 && row.dominance < 100, `${key}: ${row.name} has a dominance`);
+      }
+    } else {
+      const bestById = new Map();
+      for (const rating of eligible) {
+        const previous = bestById.get(rating.id);
+        if (!previous || rating.rating < previous.rating) bestById.set(rating.id, rating);
+      }
+      const expected = [...bestById.values()].sort((a, b) => a.rating - b.rating).slice(0, 25);
+      assert.deepEqual(
+        extremes.map((row) => [row.name, row.date]),
+        expected.map((row) => [row.name, row.date]),
+        `${key}: lowest 25 entities`,
+      );
+      for (const [position, row] of extremes.entries())
+        assert.ok(Math.abs(row.rating - expected[position].rating) < 0.056, `${key}: ${row.name}`);
     }
-    const expected = [...bestById.values()].sort((a, b) => (index === 0 ? b.rating - a.rating : a.rating - b.rating)).slice(0, 25);
-    assert.deepEqual(
-      extremes.map((row) => [row.name, row.date]),
-      expected.map((row) => [row.name, row.date]),
-      `${key}: top 25 entities`,
-    );
-    for (const row of extremes) {
-      const actual = eligible.find((rating) => rating.name === row.name && rating.date === row.date);
-      assert.ok(actual && Math.abs(actual.rating - row.rating) < 0.056, `${key}: ${row.name} ${row.date}`);
-      const history = eligible.filter((rating) => rating.id === actual.id).map((rating) => rating.rating);
-      const peak = index === 0 ? Math.max(...history) : Math.min(...history);
-      assert.ok(Math.abs(actual.rating - peak) < 1e-8, `${key}: ${row.name} is at their own extreme`);
-    }
-    const global = index === 0 ? Math.max(...eligible.map((row) => row.rating)) : Math.min(...eligible.map((row) => row.rating));
-    assert.ok(Math.abs(extremes[0].rating - global) < 0.056, `${key} leads with the correct extreme`);
     for (let position = 1; position < extremes.length; position++)
       assert.ok(
         index === 0
@@ -143,13 +161,14 @@ assert.equal(INSIGHTS_DATA.ratingExtremes.driverHighMinimumStarts, 20, 'driver p
 for (const key of ['driverLow', 'carHigh', 'carLow'])
   assert.equal(INSIGHTS_DATA.ratingExtremes[`${key}MinimumStarts`], undefined, `${key} has no minimum`);
 const highestDriver = INSIGHT_CARDS.find((card) => card.id === 'driver-peak-ratings');
-assert.match(highestDriver.how(INSIGHTS_DATA), /only after 20 Grand Prix starts/);
+assert.match(highestDriver.how(INSIGHTS_DATA), /count after 20 Grand Prix starts/);
+assert.match(highestDriver.how(INSIGHTS_DATA), /over 10 rated Grands Prix in a row/);
 assert.match(INSIGHT_CARDS.find((card) => card.id === 'driver-low-ratings').how(INSIGHTS_DATA), /even short careers/);
 const revisedExtremes = {
   ...INSIGHTS_DATA,
   ratingExtremes: {
     ...INSIGHTS_DATA.ratingExtremes,
-    driverHigh: [{ name: 'Example Driver', year: 2025, grandPrix: 'Example Grand Prix', rating: 1150 }],
+    driverHigh: [{ name: 'Example Driver', year: 2025, fromYear: 2024, grandPrix: 'Example Grand Prix', rating: 1150 }],
   },
 };
 assert.match(highestDriver.lead(revisedExtremes), /Example Driver/);

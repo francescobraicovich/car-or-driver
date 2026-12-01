@@ -11,6 +11,7 @@ import { infoHtml } from '../site/js/info-tip.js';
 import { PAGE_METADATA, pageTitle, SITE_NAME } from '../site/js/page-metadata.js';
 import { SITE } from '../site/js/site-identity.js';
 import { DRIVER_PEAK_MINIMUM_STARTS } from './driver-and-team-pages.mjs';
+import { SUSTAINED_RACES, sustainedPeak } from '../site/js/sustained-peak.js';
 import { breadcrumbData, documentPage, escapeHtml, headTags, SHARE_IMAGE } from './page-template.mjs';
 
 const plain = (html) =>
@@ -20,48 +21,61 @@ const plain = (html) =>
     .trim();
 const pathOf = (card) => `/insights/${INSIGHT_PAGES[card.id].slug}`;
 const link = (entity) => `<a href="${entity.path}">${escapeHtml(entity.name)}</a>`;
-const DECADES = [1990, 2000, 2010, 2020];
+const DECADES = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
 
 /** Every finding, in the order of the Insights, with its page and the sentence that answers it. */
 export const insightList = () =>
   INSIGHT_CARDS.map((card) => ({ card, page: INSIGHT_PAGES[card.id], path: pathOf(card), answer: plain(card.lead(INSIGHTS_DATA)) }));
 
-/** The highest (or lowest) rating of any driver or car in a decade, with a driver's highest counted after the starts the Insights require. */
+/**
+ * The highest or lowest rating of any driver or car in a decade, as the Insights rank them: the highest is the best run of SUSTAINED_RACES
+ * weekends within the decade (a driver's counted after the starts the Insights require); the lowest is a single weekend. Each is
+ * { entity, rating, first, last } (first and last are the weekends of the run, or the one weekend).
+ */
 function extremeOfDecade(entities, decade, highest, isDriver) {
   let found = null;
-  for (const entity of entities.values())
-    for (const row of entity.rows) {
-      if (row.year < decade || row.year >= decade + 10 || (isDriver && highest && row.starts < DRIVER_PEAK_MINIMUM_STARTS)) continue;
-      if (!found || (highest ? row.rating > found.row.rating : row.rating < found.row.rating)) found = { entity, row };
-    }
+  for (const entity of entities.values()) {
+    const rows = entity.rows.filter(
+      (row) => row.year >= decade && row.year < decade + 10 && !(isDriver && highest && row.starts < DRIVER_PEAK_MINIMUM_STARTS),
+    );
+    const candidate = highest
+      ? sustainedPeak(rows)
+      : rows.reduce((low, row) => (!low || row.rating < low.rating ? { rating: row.rating, first: row, last: row } : low), null);
+    if (candidate && (!found || (highest ? candidate.rating > found.rating : candidate.rating < found.rating)))
+      found = { entity, ...candidate };
+  }
   return found;
 }
 
 /** The questions near a finding that people also ask, answered from the ratings: [question, answer HTML]. */
 function nearbyQuestions(card, ratings) {
-  const since = (decade) => (decade === 1990 ? ' (the ratings start in 1994)' : '');
   const decades = (question, entities, highest, isDriver, describe) =>
     DECADES.map((decade) => {
       const found = extremeOfDecade(entities, decade, highest, isDriver);
-      return found ? [question(`${decade}s`), `${describe(found)}${since(decade)}.`] : null;
+      return found ? [question(`${decade}s`), `${describe(found)}.`] : null;
     }).filter(Boolean);
   const [first, second, third] = ratings.current.drivers;
   const [car, nextCar, thirdCar] = ratings.current.cars;
+  const seasons = ({ first, last }) => (first.year === last.year ? `in ${last.year}` : `from ${first.year} to ${last.year}`);
   const driverAt =
     (verb) =>
-    ({ entity, row }) =>
-      `${link(entity)}, who ${verb} ${Math.round(row.rating)} at the ${row.year} ${escapeHtml(row.grandPrix)}`;
+    ({ entity, rating, last }) =>
+      `${link(entity)}, who ${verb} ${Math.round(rating)} at the ${last.year} ${escapeHtml(last.grandPrix)}`;
   const carAt =
     (verb) =>
-    ({ entity, row }) =>
-      `The ${row.year} ${link(entity)}, which ${verb} ${Math.round(row.rating)} at the ${escapeHtml(row.grandPrix)}`;
+    ({ entity, rating, last }) =>
+      `The ${last.year} ${link(entity)}, which ${verb} ${Math.round(rating)} at the ${escapeHtml(last.grandPrix)}`;
+  const driverRun = (found) =>
+    `${link(found.entity)}, who averaged ${Math.round(found.rating)} over ${SUSTAINED_RACES} races ${seasons(found)}`;
+  const carRun = (found) =>
+    `The ${link(found.entity)}, which averaged ${Math.round(found.rating)} over ${SUSTAINED_RACES} races ${seasons(found)}`;
   const questions = {
     'driver-peak-ratings': [
       [
         'Who is the best F1 driver right now?',
         `${link(first.driver)}, rated ${Math.round(first.rating)}, ahead of ${link(second.driver)} and ${link(third.driver)}. The <a href="/ratings">ratings</a> change after every Grand Prix.`,
       ],
-      ...decades((decade) => `Who was the best F1 driver of the ${decade}?`, ratings.drivers, true, true, driverAt('reached')),
+      ...decades((decade) => `Who was the best F1 driver of the ${decade}?`, ratings.drivers, true, true, driverRun),
     ],
     'driver-low-ratings': decades(
       (decade) => `Who was the worst F1 driver of the ${decade}?`,
@@ -75,7 +89,7 @@ function nearbyQuestions(card, ratings) {
         'What is the fastest F1 car right now?',
         `The ${link(car.team)}, rated ${Math.round(car.rating)}, ahead of the ${link(nextCar.team)} and the ${link(thirdCar.team)}. The <a href="/teams">car ratings</a> change after every Grand Prix.`,
       ],
-      ...decades((decade) => `What was the best F1 car of the ${decade}?`, ratings.teams, true, false, carAt('reached')),
+      ...decades((decade) => `What was the best F1 car of the ${decade}?`, ratings.teams, true, false, carRun),
     ],
     'car-low-ratings': decades((decade) => `What was the worst F1 car of the ${decade}?`, ratings.teams, false, false, carAt('fell to')),
   }[card.id];

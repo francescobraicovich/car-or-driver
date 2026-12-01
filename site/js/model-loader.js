@@ -49,7 +49,7 @@ export async function loadModel() {
   try {
     const firstScreen = showsRatingsFirst();
     const [reference, first, firstRetrospective] = await Promise.all([
-      fetchFile('rating-reference.json', 2),
+      fetchFile('rating-reference.json', 3),
       fetchFile(firstScreen ? 'model-latest.json' : 'model.json'),
       fetchFile(firstScreen ? 'retrospective-latest.json' : 'retrospective.json', 1),
     ]);
@@ -80,7 +80,7 @@ export async function loadModel() {
     state.retrospectiveModel = withHistories(historicalModel);
     state.retrospectiveSourceHash = retrospective.refitHash;
     state.displayModel = centredRatings(historicalModel, reference, retrospective.refitHash);
-    state.profiles = driverProfiles ?? {};
+    state.profiles = { ...retrospective.driverProfiles, ...driverProfiles }; // (the historical file has the drivers rated only before 1994)
     state.modelSourceHash = sourceHash;
     populate();
     document.body.dataset.ready = '1';

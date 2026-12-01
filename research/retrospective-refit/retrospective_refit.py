@@ -17,7 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'packages/core/pyth
 from unified_model import DEFAULTS, POINTS, TIME_UNIT, correlation, measurement_terms, UnifiedModel
 
 
-def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), covariance_pairs=(), initial_sd=None, progress=None, rhs_batch_size=8, permutation='COLAMD'):
+def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), covariance_pairs=(), initial_sd=None, progress=None, rhs_batch_size=8, permutation='COLAMD', noise_multipliers=None):
+    """`noise_multipliers` (research only; one per weekend, default 1) widens a weekend's timing noise and flattens its finishing-order odds by
+    that factor, as if its races were that much more random (research/era-adjustment/noise_by_era.py)."""
+    if noise_multipliers is not None and (len(noise_multipliers) != len(weekends) or any(not np.isfinite(value) or value <= 0 for value in noise_multipliers)):
+        raise ValueError('Noise multipliers must be one positive value per weekend')
     if not isinstance(rhs_batch_size, int) or isinstance(rhs_batch_size, bool) or rhs_batch_size <= 0:
         raise ValueError('Right-hand-side batch size must be a positive integer')
     if permutation not in ('COLAMD', 'MMD_AT_PLUS_A', 'MMD_ATA', 'NATURAL'):
@@ -93,7 +97,8 @@ def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), c
     precision = coo_matrix((prior_values, (prior_rows, prior_cols)), shape=(dimension, dimension)).tocsr()
     design_rows, design_cols, design_values = [], [], []
     targets, channels, weights, scales = [], [], [], []
-    for weekend, snapshot in zip(weekends, snapshots):
+    for weekend_index, (weekend, snapshot) in enumerate(zip(weekends, snapshots)):
+        multiplier = 1.0 if noise_multipliers is None else float(noise_multipliers[weekend_index])
         seen = set()
         for row in weekend['observations']:
             channel = row['channel']
@@ -109,11 +114,11 @@ def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), c
                                        ('car', row['ca'], 1), ('car', row['cb'], -1)):
                 design_rows.append(len(targets))
                 design_cols.append(3 * snapshot[(kind, str(entity))] + channel)
-                design_values.append(sign)
+                design_values.append(sign if channel < 2 else sign / multiplier)
             targets.append(row['target'] / TIME_UNIT if channel < 2 else row['target'])
             channels.append(channel)
             weights.append(row['weight'])
-            scales.append(parameters['noise'][channel] if channel < 2 else 1)
+            scales.append(parameters['noise'][channel] * multiplier if channel < 2 else 1)
     design = coo_matrix((design_values, (design_rows, design_cols)), shape=(len(targets), dimension)).tocsr()
     targets, channels, weights, scales = map(np.asarray, (targets, channels, weights, scales))
 
