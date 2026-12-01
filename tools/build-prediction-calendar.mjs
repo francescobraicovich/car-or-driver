@@ -1,6 +1,6 @@
 // Publish future race dates and typical circuit distances for the prediction page.
 import { readFile, writeFile } from 'node:fs/promises';
-import { format } from 'prettier';
+import { format, resolveConfig } from 'prettier';
 import { csv } from '../packages/core/src/csv.js';
 
 const read = async (name) => csv(await readFile(`data/${name}.csv`, 'utf8'));
@@ -24,4 +24,7 @@ const calendar = {
     .map(({ circuitId, name }) => ({ id: circuitId, name, laps: distances.get(circuitId) <= 100 ? distances.get(circuitId) : null }))
     .sort((a, b) => a.name.localeCompare(b.name)),
 };
-await writeFile('site/assets/prediction-calendar.json', await format(JSON.stringify(calendar), { parser: 'json' }));
+// Format with the settings of the repository (.prettierrc.json), which `npm run lint` checks: Prettier's own defaults lay a calendar with one
+// race left out differently, and the daily refresh then failed its lint step.
+const calendarPath = 'site/assets/prediction-calendar.json';
+await writeFile(calendarPath, await format(JSON.stringify(calendar), { ...(await resolveConfig(calendarPath)), parser: 'json' }));
