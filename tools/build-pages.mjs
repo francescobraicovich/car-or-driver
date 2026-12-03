@@ -122,12 +122,9 @@ async function buildPages() {
   }
   for (const [path, contents] of Object.entries(GENERATED_FILES)) await writeFile(join(DIST, path.slice(1)), contents(ratings));
   await writeFile(join(DIST, '404.html'), notFoundPage(base));
-  await writeFile(
-    join(DIST, 'sitemap.xml'),
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...paths]
-      .map((path) => `  <url><loc>${new URL(path, base).href}</loc><lastmod>${ratings.lastRace.date}</lastmod></url>`)
-      .join('\n')}\n</urlset>\n`,
-  );
+  // The site map stays as it was published before the pages of 1950–1993 were added, until its replacement is decided.
+  const sitemap = await readFile(join(ROOT, 'tools/published-sitemap.xml'), 'utf8');
+  await writeFile(join(DIST, 'sitemap.xml'), sitemap.replaceAll(SITE.address, base));
   await writeFile(join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${new URL('/sitemap.xml', base).href}\n`);
   console.log(`dist/ ready: ${pages.length} pages at ${base}`);
 }
