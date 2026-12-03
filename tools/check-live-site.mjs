@@ -76,9 +76,15 @@ for (const address of files) {
 
 // One page of each kind, from the site map: each is served at its own address, without a redirect, and names that address as its own (the
 // routing of the host decides this, so only the live site can show it).
-const sitemap = await get(new URL('/sitemap.xml', base));
-const listed = sitemap.ok ? [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]) : [];
-if (!listed.length) problems.push('/sitemap.xml: no pages listed');
+// (/sitemap.xml is an index of site maps, one for each kind of page)
+async function locations(address) {
+  const response = await get(address);
+  const found = response.ok ? [...(await response.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]) : [];
+  if (!found.length) problems.push(`${address.pathname}: HTTP ${response.status}, nothing listed`);
+  return found;
+}
+const siteMaps = await locations(new URL('/sitemap.xml', base));
+const listed = (await Promise.all(siteMaps.map((address) => locations(new URL(address))))).flat();
 const kinds = ['', 'ratings', 'methodology/full', 'insights', 'insights/', 'drivers', 'drivers/', 'teams/', 'teammates/'];
 const samples = kinds.map((kind) =>
   listed.find(

@@ -21,6 +21,7 @@ import { withHistoricalEntries } from '../packages/core/src/historical-entries.j
 import { parseQualTime } from '../packages/core/src/qualifying.js';
 import { headToHeadForecasts } from '../site/js/head-to-head-forecasts.js';
 import { headToHeadPanels, pageData, pairAddress } from '../site/js/head-to-head-content.js';
+import { driverListing, pairListing, readListingRecord, teamListing } from './search-engine-listing.mjs';
 
 export const DRIVER_PEAK_MINIMUM_STARTS = 20; // as DRIVER_PEAK_MINIMUM_STARTS in compute-findings.py
 const NOT_STARTED = ['Did not start', 'Did not qualify', 'Did not prequalify', 'Withdrew']; // as NOT_STARTED in compute-findings.py
@@ -283,6 +284,7 @@ export async function readRatings(root) {
     pairs,
     comparisons,
     seasons,
+    listing: await readListingRecord(root),
     questions: questionPool(display, profiles, INSIGHTS_DATA.champions), // the front page's, which it reads before the ratings
     carSeasons: carSeasons(display.snaps), // the best cars of all time, season by season
     models: { historical: display, filtered: filtered.model }, // for the forecasts of the head to head: the displayed (era-adjusted) ratings
@@ -357,10 +359,11 @@ export function currentTable(ratings, kind) {
   return `<table class="document-table"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
-const page = ({ base, path, title, description, trail, content, data = [], type }) => ({
+const page = ({ base, path, title, description, trail, content, data = [], type, listed = true, index = true }) => ({
   path,
+  listed,
   html: documentPage({
-    head: headTags({ base, path, title, description, type, data: [breadcrumbData(base, trail), ...data] }),
+    head: headTags({ base, path, title, description, type, data: [breadcrumbData(base, trail), ...data], index }),
     content,
   }),
 });
@@ -489,6 +492,7 @@ function driverPage(ratings, driver, base) {
     ),
   ].join('\n');
   return page({
+    ...driverListing(ratings.listing, driver, rank >= 0, content),
     base,
     path: driver.path,
     title: pageTitle(`${driver.titleName} F1 driver rating`),
@@ -576,6 +580,7 @@ function teamPage(ratings, team, base) {
     ),
   ].join('\n');
   return page({
+    ...teamListing(ratings.listing, team, rank >= 0, content),
     base,
     path: team.path,
     title: pageTitle(`${team.titleName} F1 car rating`),
@@ -810,6 +815,7 @@ function headToHeadPage(ratings, entry, base) {
   const teams = entry.pair ? listOf([...new Set(entry.pair.races.map((race) => race.team))]) : null;
   const data = pairData(ratings, entry);
   return page({
+    ...pairListing(ratings.listing, entry.path, entry.drivers),
     base,
     path: entry.path,
     title: pageTitle(

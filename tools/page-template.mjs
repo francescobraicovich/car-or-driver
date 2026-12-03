@@ -18,7 +18,7 @@ const structuredData = (data) => `<script type="application/ld+json">${JSON.stri
  * The tags of the head that say what a page is.
  * @param {{base: string, path: string, title: string, description: string, type?: string, data?: object[], index?: boolean}} page
  *   `base` is the address of the site (https://carordriver.com/); `path` the page's own (/drivers/lewis-hamilton); `index: false` asks search
- *   engines to leave the page out (the page for an address that does not exist).
+ *   engines to leave the page out (the page for an address that does not exist, and the thin pages of search-engine-listing.mjs).
  */
 export function headTags({ base, path, title, description, type = 'website', data = [], index = true }) {
   const address = new URL(path, base).href;

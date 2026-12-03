@@ -4,7 +4,8 @@
 // (tools/site-addresses.mjs). The browser-reachable core modules and the site data are copied alongside the site; research code, logs, fixtures,
 // the source CSVs and the internal documents are left out. Addresses under /site/, where the site used to be, redirect to the root. The canonical
 // and og:url tags are filled in from the URL given on the command line (the address of the site; by default, SITE.address).
-// Every page has a file of its own (app-pages.mjs, insight-pages.mjs, driver-and-team-pages.mjs), with a site map, robots.txt and a 404 page.
+// Every page has a file of its own (app-pages.mjs, insight-pages.mjs, driver-and-team-pages.mjs), with a site map (search-engine-listing.mjs),
+// robots.txt and a 404 page.
 //
 //   node tools/build-pages.mjs [https://carordriver.com/]
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -15,6 +16,7 @@ import { appPages } from './app-pages.mjs';
 import { driverAndTeamPages, readRatings } from './driver-and-team-pages.mjs';
 import { insightIndexPage, insightPages } from './insight-pages.mjs';
 import { documentPage, headTags } from './page-template.mjs';
+import { sitemapFiles } from './search-engine-listing.mjs';
 import { GENERATED_FILES } from './generated-files.mjs';
 import { pageTitle } from '../site/js/page-metadata.js';
 import { SITE } from '../site/js/site-identity.js';
@@ -122,9 +124,13 @@ async function buildPages() {
   }
   for (const [path, contents] of Object.entries(GENERATED_FILES)) await writeFile(join(DIST, path.slice(1)), contents(ratings));
   await writeFile(join(DIST, '404.html'), notFoundPage(base));
-  // The site map stays as it was published before the pages of 1950–1993 were added, until its replacement is decided.
-  const sitemap = await readFile(join(ROOT, 'tools/published-sitemap.xml'), 'utf8');
-  await writeFile(join(DIST, 'sitemap.xml'), sitemap.replaceAll(SITE.address, base));
+  // No address of tools/published-sitemap-addresses.json leaves the site map. (A comparison whose drivers have since raced together moves to their
+  // page of teammates.)
+  const listed = new Set(pages.filter((page) => page.listed !== false).map((page) => page.path));
+  const lost = [...ratings.listing.published].filter((path) => !listed.has(path) && !listed.has(path.replace('/compare/', '/teammates/')));
+  if (lost.length) throw Error(`no listed page at addresses listed before: ${lost.slice(0, 5).join(', ')}`);
+  for (const [name, contents] of sitemapFiles({ base, paths: [...listed], lastModified: ratings.lastRace.date }))
+    await writeFile(join(DIST, name), contents);
   await writeFile(join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${new URL('/sitemap.xml', base).href}\n`);
   console.log(`dist/ ready: ${pages.length} pages at ${base}`);
 }

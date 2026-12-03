@@ -52,8 +52,8 @@ Core code cannot import interface or research code. Browser-reachable JavaScript
 | Circuit shapes | `tools/build-tracks.mjs`; add the licensed GeoJSON source and its `SOURCE_FILES` entry, then run `test-gp-build.mjs` |
 | Artwork | `tools/sample-stage-backgrounds.py` refreshes contrast samples; requires Pillow and NumPy |
 | Privacy or licence text | Update legal content and compliance record; run publication and compliance checks |
-| Static deployment | `npm run build -- https://carordriver.com/` (the address defaults to `SITE.address`); `dist/` receives the site at its root, browser-reachable core modules and website data, a page for every address, the site map, `robots.txt`, `404.html`, `_headers` and `_redirects` |
-| Pages for search engines | `tools/build-pages.mjs` writes them with `app-pages.mjs` (each page of the site, with its own head and text), `insight-pages.mjs`, `driver-and-team-pages.mjs` and `page-template.mjs`; edit titles and descriptions in `site/js/page-metadata.js` and `insight-page-metadata.js`; `test-search-engine-pages.mjs` checks addresses, titles, links and figures |
+| Static deployment | `npm run build -- https://carordriver.com/` (the address defaults to `SITE.address`); `dist/` receives the site at its root, browser-reachable core modules and website data, a page for every address, the site maps, `robots.txt`, `404.html`, `_headers` and `_redirects` |
+| Pages for search engines | `tools/build-pages.mjs` writes them with `app-pages.mjs` (each page of the site, with its own head and text), `insight-pages.mjs`, `driver-and-team-pages.mjs` and `page-template.mjs`; `search-engine-listing.mjs` decides what the site maps list and what search engines leave out; edit titles and descriptions in `site/js/page-metadata.js` and `insight-page-metadata.js`; `test-search-engine-pages.mjs` checks addresses, titles, links and figures |
 
 The Grand Prix workflow fetches into ignored `tmp/`, validates complete new weekends, rebuilds data and findings, updates regression fingerprints and runs checks before committing to `main`. Deployment configuration is in `.github/workflows/` and [deployment.md](deployment.md).
 

@@ -1,5 +1,6 @@
 // The pages written for search engines (tools/build-pages.mjs): every address in the site map has a page that names itself as that address, with
-// a title and description of its own; every link between the pages leads somewhere; the drivers' and teams' extremes are the Insights' own; the
+// a title and description of its own; the site map keeps what it listed before, and the pages left out of search results are never in it;
+// every link between the pages leads somewhere; the drivers' and teams' extremes are the Insights' own; the
 // generated words name drivers, never a pronoun; robots.txt, the 404 page and the redirects from /site/ are published.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { DRIVER_PEAK_MINIMUM_STARTS, readRatings } from '../tools/driver-and-team-pages.mjs';
 import { sustainedPeak } from '../site/js/sustained-peak.js';
 import { INSIGHTS_DATA } from '../site/js/insights-data.js';
+import { csv } from '../packages/core/src/csv.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BASE = 'https://example.test/';
@@ -31,10 +33,30 @@ const fileAt = (path) =>
 
 const run = spawnSync(process.execPath, ['tools/build-pages.mjs', BASE], { cwd: ROOT, encoding: 'utf8' });
 assert.equal(run.status, 0, run.stderr);
+const ratings = await readRatings(ROOT);
 try {
-  const sitemap = await readFile(join(DIST, 'sitemap.xml'), 'utf8');
-  const addresses = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-  assert.ok(addresses.length > 400, `the site map lists every page (${addresses.length})`);
+  // /sitemap.xml is the index of one site map for each kind of page, each dated by the latest Grand Prix
+  const locations = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  const index = await readFile(join(DIST, 'sitemap.xml'), 'utf8');
+  assert.ok(index.includes('<sitemapindex '), '/sitemap.xml is an index of site maps');
+  const siteMaps = [index];
+  const addresses = [];
+  for (const child of locations(index)) {
+    const kind = child.match(new RegExp(`^${BASE}sitemap-([a-z]+)\\.xml$`))?.[1];
+    assert.ok(kind, `${child} is a site map of the site`);
+    const xml = await readFile(join(DIST, `sitemap-${kind}.xml`), 'utf8');
+    siteMaps.push(xml);
+    for (const address of locations(xml)) {
+      const [section, name] = address.slice(BASE.length).split('/');
+      const sections = ['drivers', 'teams', 'teammates', 'compare', 'seasons', 'insights'];
+      const expected = name && sections.includes(section) ? section.replace('compare', 'comparisons') : 'main';
+      assert.equal(kind, expected, `${address} is in the site map of its kind`);
+      addresses.push(address);
+    }
+  }
+  const dates = new Set(siteMaps.flatMap((xml) => [...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((match) => match[1])));
+  assert.deepEqual([...dates], [ratings.lastRace.date], 'the site maps are dated by the latest Grand Prix');
+  assert.ok(addresses.length > 400, `the site map lists the pages (${addresses.length})`);
   assert.equal(new Set(addresses).size, addresses.length, 'the site map lists each page once');
   const titles = new Map();
   const descriptions = new Map();
@@ -71,6 +93,45 @@ try {
     }
   }
   assert.deepEqual([...broken].slice(0, 10), [], 'every link between the pages leads to a page or a file');
+
+  // the site map keeps every address it listed before and lists every race winner and the current grid
+  const listed = new Set(addresses.map((address) => `/${address.slice(BASE.length)}`));
+  const published = JSON.parse(await readFile(join(ROOT, 'tools/published-sitemap-addresses.json'), 'utf8'));
+  assert.deepEqual(
+    published.filter((path) => !listed.has(path) && !listed.has(path.replace('/compare/', '/teammates/'))),
+    [],
+    'no address leaves the site map',
+  );
+  const kept = new Set(JSON.parse(await readFile(join(ROOT, 'tools/published-comparison-addresses.json'), 'utf8')));
+  assert.deepEqual(
+    [...listed].filter((path) => path.startsWith('/compare/') && !kept.has(path)),
+    [],
+    'every comparison in the site map has a page that is kept',
+  );
+  const results = csv(await readFile(join(ROOT, 'data/results.csv'), 'utf8'));
+  const winners = results.filter((result) => result.positionOrder === '1').map((result) => ratings.drivers.get(result.driverId));
+  const mustList = [...winners, ...ratings.current.drivers.map((row) => row.driver), ...ratings.current.cars.map((row) => row.team)];
+  assert.deepEqual(
+    mustList.filter((entity) => entity && !listed.has(entity.path)).map((entity) => entity.path),
+    [],
+    'the site map lists every race winner and the current grid',
+  );
+  // thin pages of drivers and teams ask search engines to leave them out, and no other page does; none of them is in the site map
+  const excluded = [];
+  for (const file of pages)
+    if ((await readFile(file, 'utf8')).includes('<meta name="robots" content="noindex" />'))
+      excluded.push(`/${relative(DIST, file).replace(/\.html$/, '')}`);
+  assert.ok(excluded.length > 1, 'thin pages ask to be left out');
+  assert.deepEqual(
+    excluded.filter((path) => path !== '/404' && !/^\/(drivers|teams)\//.test(path)),
+    [],
+    'only pages of drivers and teams are left out',
+  );
+  assert.deepEqual(
+    excluded.filter((path) => listed.has(path)),
+    [],
+    'no page in the site map asks to be left out',
+  );
 
   // the generated words about drivers use their names
   for (const file of pages.filter((name) => /\/(drivers|teams|teammates|compare|seasons)\//.test(name))) {
@@ -193,7 +254,6 @@ try {
 
 // the drivers' and the cars' highest and lowest ratings are those of the Insights (the same displayed ratings; the highest a run of races, a
 // driver's after the same 20 starts; the lowest a single weekend)
-const ratings = await readRatings(ROOT);
 for (const [list, entities, highest] of [
   ['driverHigh', ratings.drivers, true],
   ['driverLow', ratings.drivers, false],
