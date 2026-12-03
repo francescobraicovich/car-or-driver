@@ -5,6 +5,7 @@ import { state } from './state.js';
 import { populate } from './ratings-view.js';
 import { withHistories } from '../../packages/core/src/weekend-histories.js';
 import { deserialize } from '../../packages/core/src/json-serialization.js';
+import { unpackRatingFile } from './rating-file-packing.js';
 import { centredRatings } from './rating-reference.js';
 import { withAnnualUncertainty } from './retrospective-uncertainty.js';
 import { currentAddress } from './address.js';
@@ -14,7 +15,7 @@ const FILE_FORMAT = 3; // must match tools/build-model.mjs
 async function fetchFile(name, format = FILE_FORMAT) {
   const response = await fetch(`/data/${name}`, { cache: 'no-cache' });
   if (!response.ok) throw Error(`${name}: HTTP ${response.status}`);
-  const file = deserialize(await response.text());
+  const file = unpackRatingFile(deserialize(await response.text()));
   if (file.format !== format) throw Error(`${name} has format ${file.format}; this page reads format ${format}. Reload the page.`);
   return file;
 }
@@ -49,7 +50,7 @@ export async function loadModel() {
   try {
     const firstScreen = showsRatingsFirst();
     const [reference, first, firstRetrospective] = await Promise.all([
-      fetchFile('rating-reference.json', 3),
+      fetchFile('rating-reference.json', 4),
       fetchFile(firstScreen ? 'model-latest.json' : 'model.json'),
       fetchFile(firstScreen ? 'retrospective-latest.json' : 'retrospective.json', 1),
     ]);

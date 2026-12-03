@@ -55,6 +55,7 @@ const TESTS = [
   'test-gp-refresh.mjs',
   'test-gp-build.mjs',
   'test-model-file.mjs',
+  'test-rating-file-packing.mjs',
   'test-methodology-example.mjs',
   'test-race-laps.mjs',
   'test-compliance.mjs',

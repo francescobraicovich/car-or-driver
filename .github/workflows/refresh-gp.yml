@@ -17,7 +17,7 @@ jobs:
   refresh:
     if: github.repository == 'francescobraicovich/car-or-driver' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 240 # the historical refit from 1950 takes about an hour on a laptop, and longer on a hosted runner
+    timeout-minutes: 240 # a historical refit that cannot reuse the published one takes about an hour on a laptop, and longer on a hosted runner
     steps:
       - uses: actions/checkout@v4
         with:

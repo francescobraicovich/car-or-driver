@@ -67,8 +67,14 @@ function nearbyQuestions(card, ratings) {
       `The ${last.year} ${link(entity)}, which ${verb} ${Math.round(rating)} at the ${escapeHtml(last.grandPrix)}`;
   const driverRun = (found) =>
     `${link(found.entity)}, who averaged ${Math.round(found.rating)} over ${SUSTAINED_RACES} races ${seasons(found)}`;
-  const carRun = (found) =>
-    `The ${link(found.entity)}, which averaged ${Math.round(found.rating)} over ${SUSTAINED_RACES} races ${seasons(found)}`;
+  // The best car of a decade is the best of its car-seasons, as the Insights rank them (site/js/car-seasons.js).
+  const bestCars = () =>
+    DECADES.map((decade) => {
+      const car = ratings.carSeasons.find((season) => season.year >= decade && season.year < decade + 10);
+      return car
+        ? [`What was the best F1 car of the ${decade}s?`, `The ${link(ratings.teams.get(car.constructorId))} of ${car.year}.`]
+        : null;
+    }).filter(Boolean);
   const questions = {
     'driver-peak-ratings': [
       [
@@ -89,7 +95,7 @@ function nearbyQuestions(card, ratings) {
         'What is the fastest F1 car right now?',
         `The ${link(car.team)}, rated ${Math.round(car.rating)}, ahead of the ${link(nextCar.team)} and the ${link(thirdCar.team)}. The <a href="/teams">car ratings</a> change after every Grand Prix.`,
       ],
-      ...decades((decade) => `What was the best F1 car of the ${decade}?`, ratings.teams, true, false, carRun),
+      ...bestCars(),
     ],
     'car-low-ratings': decades((decade) => `What was the worst F1 car of the ${decade}?`, ratings.teams, false, false, carAt('fell to')),
   }[card.id];

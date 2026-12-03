@@ -197,7 +197,6 @@ const ratings = await readRatings(ROOT);
 for (const [list, entities, highest] of [
   ['driverHigh', ratings.drivers, true],
   ['driverLow', ratings.drivers, false],
-  ['carHigh', ratings.teams, true],
   ['carLow', ratings.teams, false],
 ])
   for (const entry of INSIGHTS_DATA.ratingExtremes[list]) {
@@ -215,6 +214,11 @@ for (const [list, entities, highest] of [
       `${list}: ${entry.name} ${entry.rating} after the ${entry.year} ${entry.grandPrix}`,
     );
   }
+// the best cars of the Cars page and of each decade are those of the Insights
+assert.deepEqual(
+  INSIGHTS_DATA.ratingExtremes.carHigh.map((row) => [row.constructorId, row.year]),
+  ratings.carSeasons.slice(0, 25).map((row) => [row.constructorId, row.year]),
+);
 console.log(
   `PASS search engine pages: every page in the site map names itself, has its own title and description, and links only to pages that exist`,
 );

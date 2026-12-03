@@ -1,12 +1,12 @@
 {
   "refitHash": "b15c242d5ece9bbf",
   "appliedFactorByDecade": {
-    "1950": 0.449,
-    "1960": 0.452,
-    "1970": 0.587,
-    "1980": 0.52,
-    "1990": 0.644,
-    "2000": 0.815,
+    "1950": 0.386,
+    "1960": 0.419,
+    "1970": 0.566,
+    "1980": 0.515,
+    "1990": 0.641,
+    "2000": 0.814,
     "2010": 0.93,
     "2020": 1.026
   },
@@ -15,32 +15,32 @@
       "seasons": "1950–1969",
       "youngPairs": 85,
       "oldPairs": 92,
-      "riseWhenYoung": 4.5,
-      "fallWhenOld": -4.4,
-      "size": 8.9,
+      "riseWhenYoung": 4.7,
+      "fallWhenOld": -4.6,
+      "size": 9.3,
       "sizeStandardError": 1,
-      "impliedFactor": 0.437,
-      "appliedFactorRelativeToModern": 0.507
+      "impliedFactor": 0.413,
+      "appliedFactorRelativeToModern": 0.456
     },
     {
       "seasons": "1970–1993",
       "youngPairs": 220,
       "oldPairs": 105,
-      "riseWhenYoung": 3.6,
-      "fallWhenOld": -2.1,
+      "riseWhenYoung": 4.1,
+      "fallWhenOld": -1.6,
       "size": 5.7,
       "sizeStandardError": 0.7,
-      "impliedFactor": 0.682,
-      "appliedFactorRelativeToModern": 0.617
+      "impliedFactor": 0.677,
+      "appliedFactorRelativeToModern": 0.605
     },
     {
       "seasons": "1994–2026",
       "youngPairs": 339,
       "oldPairs": 77,
-      "riseWhenYoung": 1.3,
-      "fallWhenOld": -2.5,
-      "size": 3.9,
-      "sizeStandardError": 0.4,
+      "riseWhenYoung": 1.1,
+      "fallWhenOld": -2.7,
+      "size": 3.8,
+      "sizeStandardError": 0.5,
       "impliedFactor": 1,
       "appliedFactorRelativeToModern": 1
     }

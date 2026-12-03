@@ -34,6 +34,18 @@ class RefitTest(unittest.TestCase):
         opposite = fit_history([first, weekend('2020-02-01', 0)])['history'][0]['driver']['a'][2]
         self.assertLess(opposite, single)
 
+    def test_starting_history_does_not_change_the_mode(self):
+        weekends = [weekend('2020-01-01', 1), weekend('2020-02-01', 0), weekend('2020-03-01', 1)]
+        plain = fit_history(weekends)
+        earlier = fit_history(weekends[:-1])['history']
+        started = fit_history(weekends, starting_history=earlier + [None])
+        for expected, actual in zip(plain['history'], started['history']):
+            for kind in ('driver', 'car'):
+                for identity, value in expected[kind].items():
+                    np.testing.assert_allclose(actual[kind][identity], value, atol=1e-4)
+        with self.assertRaises(ValueError):
+            fit_history(weekends, starting_history=earlier)
+
     def test_single_weekend_covariance_matches_filter(self):
         first = weekend('2020-01-01', 1)
         model = UnifiedModel()

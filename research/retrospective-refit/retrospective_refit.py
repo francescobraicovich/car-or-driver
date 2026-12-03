@@ -17,9 +17,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'packages/core/pyth
 from unified_model import DEFAULTS, POINTS, TIME_UNIT, correlation, measurement_terms, UnifiedModel
 
 
-def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), covariance_pairs=(), initial_sd=None, progress=None, rhs_batch_size=8, permutation='COLAMD', noise_multipliers=None):
+def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), covariance_pairs=(), initial_sd=None, progress=None, rhs_batch_size=8, permutation='COLAMD', noise_multipliers=None, starting_history=None):
     """`noise_multipliers` (research only; one per weekend, default 1) widens a weekend's timing noise and flattens its finishing-order odds by
-    that factor, as if its races were that much more random (research/era-adjustment/noise_by_era.py)."""
+    that factor, as if its races were that much more random (research/era-adjustment/noise_by_era.py).
+
+    `starting_history` (optional; one entry per weekend, or None) is where the Newton steps start, in the form of `history` in the result: the
+    previous publication's fit of the same weekends lets a refit after one more race converge in a few steps instead of a dozen. The mode the
+    steps converge to does not depend on it; entities and weekends it lacks start at zero."""
     if noise_multipliers is not None and (len(noise_multipliers) != len(weekends) or any(not np.isfinite(value) or value <= 0 for value in noise_multipliers)):
         raise ValueError('Noise multipliers must be one positive value per weekend')
     if not isinstance(rhs_batch_size, int) or isinstance(rhs_batch_size, bool) or rhs_batch_size <= 0:
@@ -128,6 +132,16 @@ def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), c
         return float(values @ prior / 2 + weights @ loss), prior + design.T @ (weights * gradient)
 
     values = np.zeros(dimension)
+    if starting_history is not None:
+        if len(starting_history) != len(weekends):
+            raise ValueError('The starting history must have one entry per weekend')
+        for snapshot, start in zip(snapshots, starting_history):
+            for (kind, identity), index in snapshot.items():
+                known = (start or {}).get(kind, {}).get(identity)
+                if known is not None:
+                    if len(known) != 3 or not np.isfinite(known).all():
+                        raise ValueError('Invalid starting value')
+                    values[3 * index:3 * index + 3] = np.asarray(known) / POINTS
     for iteration in range(maxiter):
         loss, gradient = objective(values)
         if np.max(np.abs(gradient)) < 1e-6:

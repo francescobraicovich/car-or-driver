@@ -25,7 +25,8 @@ export const INSIGHT_PAGES = {
     heading: 'What is the best F1 car of all time?',
     description:
       'The most dominant Formula 1 cars ever, ranked by car rating with the drivers taken out: the best F1 car since 1950, the fastest right now, and the best of each decade.',
-    introduction: 'This ranking takes the drivers out and orders every car from 1950.',
+    introduction:
+      'This ranking takes the drivers out and orders every car from 1950, season by season, against the best cars of its own era.',
   },
   'car-low-ratings': {
     slug: 'worst-f1-car-ever',

@@ -18,6 +18,8 @@ import { documentPage, headTags } from './page-template.mjs';
 import { GENERATED_FILES } from './generated-files.mjs';
 import { pageTitle } from '../site/js/page-metadata.js';
 import { SITE } from '../site/js/site-identity.js';
+import { deserialize, serialize } from '../packages/core/src/json-serialization.js';
+import { packRatingFile } from '../site/js/rating-file-packing.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // The page may load both classic scripts and module scripts; inline scripts have no file to follow.
@@ -76,15 +78,11 @@ async function buildPages() {
     await cp(path, destination);
   }
   await mkdir(join(DIST, 'data'));
-  for (const name of [
-    'model-latest.json',
-    'model.json',
-    'retrospective-latest.json',
-    'retrospective.json',
-    'teammate-graph.json',
-    'rating-reference.json',
-  ])
+  for (const name of ['model-latest.json', 'retrospective-latest.json', 'teammate-graph.json', 'rating-reference.json'])
     await cp(join(ROOT, 'data', name), join(DIST, 'data', name)); // the CSVs the model was computed from are not published
+  // The whole histories are published packed (site/js/rating-file-packing.js): about a fifth of the size to download and to read.
+  for (const name of ['model.json', 'retrospective.json'])
+    await writeFile(join(DIST, 'data', name), serialize(packRatingFile(deserialize(await readFile(join(ROOT, 'data', name), 'utf8')))));
   await cp(join(ROOT, 'data/race-laps'), join(DIST, 'data/race-laps'), { recursive: true }); // the laps of each season, for the racing dots
   // Cloudflare Pages reads _redirects: the site used to be under /site/, and links to it keep working; the list of the pairs of drivers compared is
   // the head to head now.

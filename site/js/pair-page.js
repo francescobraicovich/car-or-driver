@@ -4,6 +4,7 @@
 // ratings: they are fetched then, once. Choosing two other drivers opens their page, or, for a pair without one, /head-to-head?a=…&b=…, which this
 // script draws from the published ratings.
 import { deserialize } from '../../packages/core/src/json-serialization.js';
+import { unpackRatingFile } from './rating-file-packing.js';
 import { centredRatings } from './rating-reference.js';
 import { withAnnualUncertainty } from './retrospective-uncertainty.js';
 import { CHART, chartScale, markerAttributes } from './rating-chart.js';
@@ -14,7 +15,7 @@ import { esc } from './utils.js';
 const fetchJson = async (path) => {
   const response = await fetch(path, { cache: 'no-cache' });
   if (!response.ok) throw Error(`${path}: HTTP ${response.status}`);
-  return deserialize(await response.text());
+  return unpackRatingFile(deserialize(await response.text())); // (the rating files are published packed)
 };
 
 let drivers = null; // the list of every driver and the pages of the pairs (/head-to-head-drivers.json), fetched once

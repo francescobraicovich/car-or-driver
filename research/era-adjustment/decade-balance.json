@@ -1,0 +1,546 @@
+{
+  "refitHash": "056c5570dd87ac3f",
+  "drivers": {
+    "site": {
+      "top": [
+        "Michael Schumacher 1083",
+        "Max Verstappen 1081",
+        "Juan Fangio 1075",
+        "Alberto Ascari 1064",
+        "Ayrton Senna 1063",
+        "Jim Clark 1051",
+        "Stirling Moss 1050",
+        "Fernando Alonso 1049",
+        "Jochen Rindt 1042",
+        "Jackie Stewart 1042",
+        "Lewis Hamilton 1039",
+        "Nino Farina 1036",
+        "Alain Prost 1035",
+        "Nelson Piquet 1034",
+        "Heinz-Harald Frentzen 1033"
+      ],
+      "decades": [
+        {
+          "decade": "1950s",
+          "withPeak": 12,
+          "places": 5,
+          "evenChance": 2.8,
+          "averagePlace": 17.2
+        },
+        {
+          "decade": "1960s",
+          "withPeak": 17,
+          "places": 6,
+          "evenChance": 3.9,
+          "averagePlace": 22.3
+        },
+        {
+          "decade": "1970s",
+          "withPeak": 38,
+          "places": 7,
+          "evenChance": 8.7,
+          "averagePlace": 24
+        },
+        {
+          "decade": "1980s",
+          "withPeak": 32,
+          "places": 7,
+          "evenChance": 7.3,
+          "averagePlace": 29.4
+        },
+        {
+          "decade": "1990s",
+          "withPeak": 43,
+          "places": 9,
+          "evenChance": 9.9,
+          "averagePlace": 23.2
+        },
+        {
+          "decade": "2000s",
+          "withPeak": 19,
+          "places": 4,
+          "evenChance": 4.4,
+          "averagePlace": 35.5
+        },
+        {
+          "decade": "2010s",
+          "withPeak": 33,
+          "places": 7,
+          "evenChance": 7.6,
+          "averagePlace": 27
+        },
+        {
+          "decade": "2020s",
+          "withPeak": 24,
+          "places": 5,
+          "evenChance": 5.5,
+          "averagePlace": 28.2
+        }
+      ]
+    },
+    "twentyHighestRated": {
+      "top": [
+        "Juan Fangio 1091",
+        "Max Verstappen 1081",
+        "Alberto Ascari 1080",
+        "Michael Schumacher 1077",
+        "Stirling Moss 1061",
+        "Jim Clark 1060",
+        "Ayrton Senna 1059",
+        "Jochen Rindt 1049",
+        "Fernando Alonso 1047",
+        "Nino Farina 1047",
+        "Jackie Stewart 1046",
+        "John Surtees 1041",
+        "Jean Behra 1038",
+        "Lewis Hamilton 1036",
+        "Alain Prost 1032"
+      ],
+      "decades": [
+        {
+          "decade": "1950s",
+          "withPeak": 12,
+          "places": 8,
+          "evenChance": 2.8,
+          "averagePlace": 22.8
+        },
+        {
+          "decade": "1960s",
+          "withPeak": 17,
+          "places": 7,
+          "evenChance": 3.9,
+          "averagePlace": 18
+        },
+        {
+          "decade": "1970s",
+          "withPeak": 38,
+          "places": 7,
+          "evenChance": 8.7,
+          "averagePlace": 22.4
+        },
+        {
+          "decade": "1980s",
+          "withPeak": 31,
+          "places": 6,
+          "evenChance": 7.1,
+          "averagePlace": 33
+        },
+        {
+          "decade": "1990s",
+          "withPeak": 44,
+          "places": 7,
+          "evenChance": 10.1,
+          "averagePlace": 22.4
+        },
+        {
+          "decade": "2000s",
+          "withPeak": 19,
+          "places": 4,
+          "evenChance": 4.4,
+          "averagePlace": 36.5
+        },
+        {
+          "decade": "2010s",
+          "withPeak": 33,
+          "places": 6,
+          "evenChance": 7.6,
+          "averagePlace": 28
+        },
+        {
+          "decade": "2020s",
+          "withPeak": 24,
+          "places": 5,
+          "evenChance": 5.5,
+          "averagePlace": 28.2
+        }
+      ]
+    }
+  },
+  "cars": {
+    "site": {
+      "top": [
+        "Ferrari 1952 94%",
+        "Williams 1992 94%",
+        "Red Bull 2011 92%",
+        "Ferrari 1961 92%",
+        "Ferrari 1983 92%",
+        "Williams 1993 91%",
+        "Brabham 1967 90%",
+        "Team Lotus 1977 90%",
+        "McLaren 2025 90%",
+        "Mercedes 2020 89%",
+        "Alfa Romeo 1950 89%",
+        "Williams 1995 89%",
+        "Team Lotus 1978 89%",
+        "Mercedes 2019 89%",
+        "McLaren 1999 89%"
+      ],
+      "decades": [
+        {
+          "decade": "1950s",
+          "seasons": 10,
+          "places": 3,
+          "evenChance": 3.9,
+          "averagePlace": 11.7
+        },
+        {
+          "decade": "1960s",
+          "seasons": 10,
+          "places": 3,
+          "evenChance": 3.9,
+          "averagePlace": 9.3
+        },
+        {
+          "decade": "1970s",
+          "seasons": 10,
+          "places": 4,
+          "evenChance": 3.9,
+          "averagePlace": 16
+        },
+        {
+          "decade": "1980s",
+          "seasons": 10,
+          "places": 4,
+          "evenChance": 3.9,
+          "averagePlace": 22.3
+        },
+        {
+          "decade": "1990s",
+          "seasons": 10,
+          "places": 7,
+          "evenChance": 3.9,
+          "averagePlace": 14.9
+        },
+        {
+          "decade": "2000s",
+          "seasons": 10,
+          "places": 2,
+          "evenChance": 3.9,
+          "averagePlace": 24.5
+        },
+        {
+          "decade": "2010s",
+          "seasons": 10,
+          "places": 4,
+          "evenChance": 3.9,
+          "averagePlace": 12.8
+        },
+        {
+          "decade": "2020s",
+          "seasons": 7,
+          "places": 3,
+          "evenChance": 2.7,
+          "averagePlace": 15
+        }
+      ]
+    },
+    "oncePerTeam": {
+      "top": [
+        "Alfa Romeo 1248",
+        "Ferrari 1242",
+        "Mercedes 1162",
+        "Williams 1154",
+        "Vanwall 1127",
+        "Mercedes 1122",
+        "Maserati 1112",
+        "Red Bull 1104",
+        "McLaren 1093",
+        "Cooper 1080",
+        "Renault 1074",
+        "Benetton 1068",
+        "Cooper (R.R.C. Walker Racing Team) 1067",
+        "BRM 1067",
+        "Brabham 1065"
+      ],
+      "decades": [
+        {
+          "decade": "1950s",
+          "withPeak": 14,
+          "places": 7,
+          "evenChance": 2.9,
+          "averagePlace": 7.1
+        },
+        {
+          "decade": "1960s",
+          "withPeak": 23,
+          "places": 4,
+          "evenChance": 4.7,
+          "averagePlace": 19
+        },
+        {
+          "decade": "1970s",
+          "withPeak": 42,
+          "places": 2,
+          "evenChance": 8.6,
+          "averagePlace": 25.5
+        },
+        {
+          "decade": "1980s",
+          "withPeak": 15,
+          "places": 4,
+          "evenChance": 3.1,
+          "averagePlace": 15
+        },
+        {
+          "decade": "1990s",
+          "withPeak": 21,
+          "places": 3,
+          "evenChance": 4.3,
+          "averagePlace": 15.3
+        },
+        {
+          "decade": "2000s",
+          "withPeak": 11,
+          "places": 5,
+          "evenChance": 2.3,
+          "averagePlace": 21.8
+        },
+        {
+          "decade": "2010s",
+          "withPeak": 11,
+          "places": 3,
+          "evenChance": 2.3,
+          "averagePlace": 13.7
+        },
+        {
+          "decade": "2020s",
+          "withPeak": 9,
+          "places": 2,
+          "evenChance": 1.8,
+          "averagePlace": 16
+        }
+      ]
+    },
+    "regularCarsScaledBy5Best": {
+      "top": [
+        "Williams 1284",
+        "Alfa Romeo 1251",
+        "Ferrari 1244",
+        "McLaren 1225",
+        "Renault 1208",
+        "Ligier 1188",
+        "Team Lotus 1178",
+        "Brabham 1177",
+        "Mercedes 1157",
+        "Benetton 1156",
+        "Red Bull 1130",
+        "Mercedes 1124",
+        "March (Beta Team March) 1120",
+        "Tyrrell 1117",
+        "Vanwall 1109"
+      ],
+      "decades": [
+        {
+          "decade": "1950s",
+          "withPeak": 13,
+          "places": 4,
+          "evenChance": 2.7,
+          "averagePlace": 10.5
+        },
+        {
+          "decade": "1960s",
+          "withPeak": 23,
+          "places": 2,
+          "evenChance": 4.7,
+          "averagePlace": 23.5
+        },
+        {
+          "decade": "1970s",
+          "withPeak": 41,
+          "places": 5,
+          "evenChance": 8.4,
+          "averagePlace": 15.6
+        },
+        {
+          "decade": "1980s",
+          "withPeak": 19,
+          "places": 9,
+          "evenChance": 3.9,
+          "averagePlace": 11.9
+        },
+        {
+          "decade": "1990s",
+          "withPeak": 20,
+          "places": 4,
+          "evenChance": 4.1,
+          "averagePlace": 15.5
+        },
+        {
+          "decade": "2000s",
+          "withPeak": 11,
+          "places": 4,
+          "evenChance": 2.3,
+          "averagePlace": 26.5
+        },
+        {
+          "decade": "2010s",
+          "withPeak": 11,
+          "places": 1,
+          "evenChance": 2.3,
+          "averagePlace": 11
+        },
+        {
+          "decade": "2020s",
+          "withPeak": 8,
+          "places": 1,
+          "evenChance": 1.6,
+          "averagePlace": 12
+        }
+      ]
+    },
+    "regularCarsScaledBy8Best": {
+      "top": [
+        "Williams 1227",
+        "Alfa Romeo 1196",
+        "Ferrari 1190",
+        "McLaren 1150",
+        "Renault 1142",
+        "Red Bull 1132",
+        "Ligier 1130",
+        "Team Lotus 1130",
+        "Mercedes 1127",
+        "Brabham 1119",
+        "Mercedes 1119",
+        "Benetton 1118",
+        "March (Beta Team March) 1095",
+        "Tyrrell 1088",
+        "Vanwall 1088"
+      ],
+      "decades": [
+        {
+          "decade": "1950s",
+          "withPeak": 14,
+          "places": 5,
+          "evenChance": 2.9,
+          "averagePlace": 9
+        },
+        {
+          "decade": "1960s",
+          "withPeak": 23,
+          "places": 2,
+          "evenChance": 4.7,
+          "averagePlace": 24
+        },
+        {
+          "decade": "1970s",
+          "withPeak": 40,
+          "places": 4,
+          "evenChance": 8.2,
+          "averagePlace": 17
+        },
+        {
+          "decade": "1980s",
+          "withPeak": 17,
+          "places": 6,
+          "evenChance": 3.5,
+          "averagePlace": 12.5
+        },
+        {
+          "decade": "1990s",
+          "withPeak": 22,
+          "places": 6,
+          "evenChance": 4.5,
+          "averagePlace": 15.3
+        },
+        {
+          "decade": "2000s",
+          "withPeak": 11,
+          "places": 5,
+          "evenChance": 2.3,
+          "averagePlace": 24
+        },
+        {
+          "decade": "2010s",
+          "withPeak": 11,
+          "places": 2,
+          "evenChance": 2.3,
+          "averagePlace": 8.5
+        },
+        {
+          "decade": "2020s",
+          "withPeak": 8,
+          "places": 0,
+          "evenChance": 1.6,
+          "averagePlace": null
+        }
+      ]
+    },
+    "regularCarsScaledByAll": {
+      "top": [
+        "Alfa Romeo 1205",
+        "Ferrari 1199",
+        "Williams 1159",
+        "Mercedes 1131",
+        "Mercedes 1124",
+        "Red Bull 1109",
+        "McLaren 1091",
+        "Maserati 1089",
+        "Vanwall 1089",
+        "Renault 1087",
+        "Benetton 1084",
+        "Ligier 1079",
+        "Team Lotus 1079",
+        "Brabham 1073",
+        "Renault 1064"
+      ],
+      "decades": [
+        {
+          "decade": "1950s",
+          "withPeak": 14,
+          "places": 6,
+          "evenChance": 2.9,
+          "averagePlace": 8.3
+        },
+        {
+          "decade": "1960s",
+          "withPeak": 23,
+          "places": 2,
+          "evenChance": 4.7,
+          "averagePlace": 19
+        },
+        {
+          "decade": "1970s",
+          "withPeak": 40,
+          "places": 3,
+          "evenChance": 8.2,
+          "averagePlace": 19
+        },
+        {
+          "decade": "1980s",
+          "withPeak": 17,
+          "places": 5,
+          "evenChance": 3.5,
+          "averagePlace": 14.6
+        },
+        {
+          "decade": "1990s",
+          "withPeak": 22,
+          "places": 5,
+          "evenChance": 4.5,
+          "averagePlace": 15.4
+        },
+        {
+          "decade": "2000s",
+          "withPeak": 11,
+          "places": 5,
+          "evenChance": 2.3,
+          "averagePlace": 21.4
+        },
+        {
+          "decade": "2010s",
+          "withPeak": 11,
+          "places": 3,
+          "evenChance": 2.3,
+          "averagePlace": 13.3
+        },
+        {
+          "decade": "2020s",
+          "withPeak": 8,
+          "places": 1,
+          "evenChance": 1.6,
+          "averagePlace": 23
+        }
+      ]
+    }
+  }
+}

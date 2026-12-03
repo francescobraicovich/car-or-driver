@@ -35,6 +35,8 @@ DRIVER_PEAK_MINIMUM_STARTS = 20
 SUSTAINED_RACES = 10
 # A window of a peak spans no break longer than this: a season out, not a return decades later (Alfa Romeo in 1951 and 1979).
 LONGEST_BREAK_DAYS = 400
+# The best cars, season by season (site/js/car-seasons.js explains the measure and must match).
+CAR_RIVALS, CAR_ERA_CARS, CAR_ERA_YEARS, CAR_REFERENCE_SEASONS, CAR_MINIMUM_RACES = 5, 3, 5, (2014, 2025), 6
 
 
 def rounded(value, digits=1):
@@ -133,8 +135,41 @@ def season_entrants(tables):
     return entrants[entrants.races >= 8]
 
 
+def car_seasons(snapshots):
+    """Every car-season, the most dominant first, measured against the dominant cars of its own era (site/js/car-seasons.js)."""
+    races, seasons = {}, {}
+    for weekend in snapshots:
+        year = weekend['year']
+        races[year] = races.get(year, 0) + 1
+        ratings = [car['overall'] for car in weekend['cars']]
+        for index, car in enumerate(weekend['cars']):
+            rivals = sorted(ratings[:index] + ratings[index + 1:], reverse=True)[:CAR_RIVALS]
+            chance = np.mean([1 / (1 + 10 ** ((rating - car['overall']) / 75)) for rating in rivals])
+            season = seasons.setdefault((str(car['constructorId']), year), dict(logOdds=[]))
+            season['name'] = car['name']
+            season['logOdds'].append(np.log(chance / (1 - chance)))
+    counted = [dict(constructorId=identity, name=season['name'], year=year, value=float(np.mean(season['logOdds'])))
+               for (identity, year), season in seasons.items()
+               if races[year] >= CAR_MINIMUM_RACES and len(season['logOdds']) >= races[year] / 2]
+    dominant = {}
+    for season in sorted(counted, key=lambda season: -season['value']):
+        best = dominant.setdefault(season['year'], [])
+        if len(best) < CAR_ERA_CARS:
+            best.append(season['value'])
+
+    def between(first, last):
+        return [value for year, values in dominant.items() if first <= year <= last for value in values]
+
+    reference = between(*CAR_REFERENCE_SEASONS)
+    for season in counted:
+        era = between(season['year'] - CAR_ERA_YEARS, season['year'] + CAR_ERA_YEARS)
+        adjusted = np.mean(reference) + (season['value'] - np.mean(era)) / np.std(era) * np.std(reference)
+        season['chance'], season['ownEra'] = (100 / (1 + np.exp(-value)) for value in (adjusted, season.pop('value')))
+    return sorted(counted, key=lambda season: -season['chance'])
+
+
 def rating_extremes(retrospective, reference, start_dates):
-    """The highest and lowest displayed ratings of drivers and cars, each entity once.
+    """The highest and lowest displayed ratings of drivers and the lowest of cars, each entity once, and the best cars season by season.
 
     The displayed rating is measured against the leading field of its time (site/js/rating-reference.js): its level, and for drivers its spread
     too, so that a point is worth the same in every era. A peak is sustained: the best average over SUSTAINED_RACES rated weekends in a row (with no
@@ -174,11 +209,11 @@ def rating_extremes(retrospective, reference, start_dates):
                 best = (value, window)
         return best
 
-    def peaks(kind):
-        """Every entity's sustained peak and best single weekend, by the three ways of comparing eras."""
+    def peaks():
+        """Every driver's sustained peak and best single weekend, by the three ways of comparing eras."""
         result = {}
-        for identity, records in series[kind].items():
-            eligible = [record for record in records if record.get('starts', DRIVER_PEAK_MINIMUM_STARTS) >= DRIVER_PEAK_MINIMUM_STARTS]
+        for identity, records in series['drivers'].items():
+            eligible = [record for record in records if record['starts'] >= DRIVER_PEAK_MINIMUM_STARTS]
             main, levelled = sustained(eligible, 'adjusted'), sustained(eligible, 'levelled')
             if main is None:
                 continue
@@ -189,21 +224,18 @@ def rating_extremes(retrospective, reference, start_dates):
         order = sorted(values, key=lambda identity: -values[identity])
         return {identity: place + 1 for place, identity in enumerate(order)}
 
-    def highest(kind):
-        found = peaks(kind)
+    def highest():
+        found = peaks()
         methods = [places({identity: peak['main'][0] for identity, peak in found.items()}),
-                   places({identity: peak['single'] for identity, peak in found.items()})]
-        if kind == 'drivers':
-            methods.append(places({identity: peak['levelled'] for identity, peak in found.items()}))
+                   places({identity: peak['single'] for identity, peak in found.items()}),
+                   places({identity: peak['levelled'] for identity, peak in found.items()})]
         result = []
         for identity in sorted(found, key=lambda identity: methods[0][identity])[:25]:
             value, window = found[identity]['main']
             ranks = [method[identity] for method in methods]
-            entry = dict(name=window[-1]['name'], rating=rounded(value), year=window[-1]['year'], grandPrix=window[-1]['grandPrix'],
-                         date=window[-1]['date'], fromYear=window[0]['year'], fromGrandPrix=window[0]['grandPrix'], places=[min(ranks), max(ranks)])
-            if kind == 'drivers':
-                entry['dominance'] = rounded(100 * np.mean([record['dominance'] for record in window]))
-            result.append(entry)
+            result.append(dict(name=window[-1]['name'], rating=rounded(value), year=window[-1]['year'], grandPrix=window[-1]['grandPrix'],
+                               date=window[-1]['date'], fromYear=window[0]['year'], fromGrandPrix=window[0]['grandPrix'],
+                               places=[min(ranks), max(ranks)], dominance=rounded(100 * np.mean([record['dominance'] for record in window]))))
         return result
 
     def lowest(kind):
@@ -216,8 +248,9 @@ def rating_extremes(retrospective, reference, start_dates):
                 for record in lows[:25]]
 
     return dict(firstYear=retrospective['model']['snaps'][0]['year'], sustainedRaces=SUSTAINED_RACES,
-                driverHigh=highest('drivers'), driverHighMinimumStarts=DRIVER_PEAK_MINIMUM_STARTS,
-                driverLow=lowest('drivers'), carHigh=highest('cars'), carLow=lowest('cars'))
+                driverHigh=highest(), driverHighMinimumStarts=DRIVER_PEAK_MINIMUM_STARTS, driverLow=lowest('drivers'),
+                carHigh=[dict(season, chance=rounded(season['chance'], 2), ownEra=rounded(season['ownEra'], 2))
+                         for season in car_seasons(retrospective['model']['snaps'])[:25]], carLow=lowest('cars'))
 
 
 def race_pairs(tables):
@@ -627,7 +660,7 @@ def main():
     reference = json.load(open(DATA_DIRECTORY / 'rating-reference.json'))
     if retrospective['sourceHash'] != model['sourceHash'] or retrospective['lastRace'] != model['lastRace']:
         raise ValueError('Retrospective ratings do not match the filtered model')
-    if reference['format'] != 3 or reference['refitHash'] != retrospective['refitHash']:
+    if reference['format'] != 4 or reference['refitHash'] != retrospective['refitHash']:
         raise ValueError('Display reference does not match the retrospective ratings')
     if model['lastRace'] != manifest['lastRace']:
         raise ValueError('Published model does not match the data manifest')

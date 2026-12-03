@@ -13,6 +13,7 @@ import { INSIGHT_PAGES } from '../site/js/insight-page-metadata.js';
 import { comparisonPath, seasonPath, TEAMMATE_PAGE_MINIMUM_RACES, teammatePath } from '../site/js/page-addresses.js';
 import { comparedPairs, questionPool } from '../site/js/question-pool.js';
 import { INSIGHTS_DATA } from '../site/js/insights-data.js';
+import { carSeasons } from '../site/js/car-seasons.js';
 import { addressName, breadcrumbData, documentPage, escapeHtml, headTags } from './page-template.mjs';
 import { ratingChart } from '../site/js/rating-chart.js';
 import { FIRST_YEAR, isExcludedRace, separateEntries } from '../packages/core/src/weekends.js';
@@ -283,6 +284,7 @@ export async function readRatings(root) {
     comparisons,
     seasons,
     questions: questionPool(display, profiles, INSIGHTS_DATA.champions), // the front page's, which it reads before the ratings
+    carSeasons: carSeasons(display.snaps), // the best cars of all time, season by season
     models: { historical: display, filtered: filtered.model }, // for the forecasts of the head to head: the displayed (era-adjusted) ratings
     lastRace: filtered.lastRace,
     firstDate: display.snaps[0].date,
@@ -593,18 +595,28 @@ const listHeading = (title, lead) => `      <section class="document-panel profi
       </section>`;
 
 /** The ten highest peaks of all time, with the weekend of each. */
-function topTen(entities, noun) {
+function topTenDrivers(entities) {
   const best = entities
     .filter((entity) => entity.peak)
     .sort((x, y) => y.peak.rating - x.peak.rating)
     .slice(0, 10);
-  return `<table class="document-table"><thead><tr><th scope="col" class="place">#</th><th scope="col">${noun}</th><th scope="col">Peak</th><th scope="col" class="number">Rating</th></tr></thead><tbody>${best
+  return `<table class="document-table"><thead><tr><th scope="col" class="place">#</th><th scope="col">Driver</th><th scope="col">Peak</th><th scope="col" class="number">Rating</th></tr></thead><tbody>${best
     .map(
       (entity, index) =>
         `<tr><td class="number place">${index + 1}</td><th scope="row">${link(entity)}</th><td>${dayOf(entity.peak)} · ${escapeHtml(shortGrandPrix(entity.peak.grandPrix))}</td><td class="number rating">${rounded(entity.peak.rating)}</td></tr>`,
     )
     .join('')}</tbody></table>`;
 }
+
+/** The ten best cars of all time, each with its season, as the Insights rank them (site/js/car-seasons.js). */
+const topTenCars = (ratings) =>
+  `<table class="document-table"><thead><tr><th scope="col" class="place">#</th><th scope="col">Car</th><th scope="col">Season</th><th scope="col" class="number">Era-adjusted</th></tr></thead><tbody>${ratings.carSeasons
+    .slice(0, 10)
+    .map(
+      (season, index) =>
+        `<tr><td class="number place">${index + 1}</td><th scope="row">${link(ratings.teams.get(season.constructorId))}</th><td>${season.year}</td><td class="number rating">${Math.round(season.chance)}%</td></tr>`,
+    )
+    .join('')}</tbody></table>`;
 
 /** Every entry, as links to their pages, behind a search field (site/js/search-list.js shows only what matches what is typed). */
 function searchList(entities, noun, plural) {
@@ -627,7 +639,7 @@ function driverIndex(ratings, base) {
     panel('The current grid', currentTable(ratings, 'drivers')),
     panel(
       'The ten best of all time',
-      topTen(everyone, 'Driver'),
+      topTenDrivers(everyone),
       `By the highest rating, counted after ${DRIVER_PEAK_MINIMUM_STARTS} Grand Prix starts. <a href="${insightPath('driver-peak-ratings')}">The full ranking</a>.`,
     ),
     panel(
@@ -656,8 +668,8 @@ function teamIndex(ratings, base) {
     panel('The current cars', currentTable(ratings, 'cars')),
     panel(
       'The ten best of all time',
-      topTen(all, 'Car'),
-      `By the highest rating. <a href="${insightPath('car-peak-ratings')}">The full ranking</a>. The fastest car of each season: <a href="/seasons">the seasons since 1950</a>.`,
+      topTenCars(ratings),
+      `By the chance of finishing ahead of the five next-best cars with equal drivers, measured against the dominant cars of the same era. <a href="${insightPath('car-peak-ratings')}">The full ranking</a>. The fastest car of each season: <a href="/seasons">the seasons since 1950</a>.`,
     ),
     panel('Every team since 1950', searchList(all, 'team', 'teams')),
   ].join('\n');

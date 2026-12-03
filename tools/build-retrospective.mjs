@@ -28,7 +28,9 @@ export async function retrospectiveSourceHash(sourceHash) {
 
 /**
  * The historical ratings: the filtered model's weekends from 1994 and, before them, the weekends only the refit rates (`history`: their skeletons
- * and the names of their cars, research/retrospective-refit/export_full_history.mjs), each with the refit's ratings and the yearly uncertainty.
+ * and the names of their cars, research/retrospective-refit/export_full_history.mjs), each with the refit's ratings and the yearly uncertainty: from
+ * the refit's covariance at three weekends of the year, or as the previous publication had it (`result.reusedUncertainty`, when nothing up to the
+ * end of the year changed: research/retrospective-refit/build_publication.py).
  */
 export function retrospectiveModel(model, result, sourceInput, productionInput, history) {
   const offset = result.offset;
@@ -52,7 +54,12 @@ export function retrospectiveModel(model, result, sourceInput, productionInput, 
     entries.push(index);
     groups.set(snap.year, entries);
   });
-  const samples = new Set([...groups.values()].flatMap((indices) => [indices[0], indices[Math.floor(indices.length / 2)], indices.at(-1)]));
+  const reused = result.reusedUncertainty ?? {};
+  const samples = new Set(
+    [...groups]
+      .filter(([year]) => !(String(year) in reused))
+      .flatMap(([, indices]) => [indices[0], indices[Math.floor(indices.length / 2)], indices.at(-1)]),
+  );
   const yearly = {};
   const snaps = weekends.map((snap, index) => {
     const input = sourceInput[index],
@@ -94,8 +101,9 @@ export function retrospectiveModel(model, result, sourceInput, productionInput, 
       cars: snap.cars.map((row) => rebuild(row, 'car', row.carId)).sort((a, b) => b.overall - a.overall),
     };
   });
-  const annualUncertainty = Object.fromEntries(
-    Object.entries(yearly).map(([year, kinds]) => [
+  const annualUncertainty = Object.fromEntries([
+    ...Object.entries(reused),
+    ...Object.entries(yearly).map(([year, kinds]) => [
       year,
       Object.fromEntries(
         Object.entries(kinds).map(([kind, group]) => {
@@ -104,7 +112,8 @@ export function retrospectiveModel(model, result, sourceInput, productionInput, 
         }),
       ),
     ]),
-  );
+  ]);
+  if ([...groups.keys()].some((year) => !annualUncertainty[year])) throw Error('Missing yearly uncertainty');
   const cname = new Map([...model.cname, ...Object.entries(history.constructorNames).filter(([id]) => !model.cname.has(id))]);
   return withHistories({ ...model, cname, snaps, annualUncertainty });
 }
@@ -114,7 +123,9 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
     await run('node', ['research/retrospective-refit/export.mjs']);
     await run('node', ['research/retrospective-refit/export_full_history.mjs']);
     await new Promise((resolve, reject) => {
-      const child = spawn('python3', ['research/retrospective-refit/build_publication.py'], {
+      // `--full-uncertainty` recomputes the uncertainty of every year instead of taking unchanged years from the previous publication.
+      const options = process.argv.includes('--full-uncertainty') ? ['--full-uncertainty'] : [];
+      const child = spawn('python3', ['research/retrospective-refit/build_publication.py', ...options], {
         stdio: 'inherit',
         env: { ...process.env, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '1' },
       });
@@ -154,7 +165,12 @@ if (import.meta.url === new URL(process.argv[1], 'file://').href) {
     inputSha256: result.inputSha256,
     maximumGradient: result.maximumGradient,
   };
-  const full = serialize({ ...header, driverProfiles: driverProfiles(csv(driversText), rated), model: shippedModel(model) });
+  const full = serialize({
+    ...header,
+    annualUncertaintySamples: result.uncertaintySamples, // (what the next build compares to keep a year's uncertainty)
+    driverProfiles: driverProfiles(csv(driversText), rated),
+    model: shippedModel(model),
+  });
   const latest = serialize({ ...header, model: latestModel(model) });
   if (Buffer.byteLength(full) > 25 * 1024 * 1024) throw Error('Retrospective model exceeds the 25 MiB Cloudflare Pages asset limit');
   await writeFile('data/retrospective.json', full);

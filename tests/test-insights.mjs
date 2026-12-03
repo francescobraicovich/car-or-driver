@@ -6,6 +6,7 @@ import { centredRatings } from '../site/js/rating-reference.js';
 import { INSIGHTS_DATA } from '../site/js/insights-data.js';
 import { INSIGHT_CARDS, INSIGHT_TOPICS } from '../site/js/insights-cards.js';
 import { SUSTAINED_RACES, sustainedPeak } from '../site/js/sustained-peak.js';
+import { carSeasons } from '../site/js/car-seasons.js';
 
 const manifest = JSON.parse(await readFile('data/manifest.json', 'utf8'));
 const modelBytes = await readFile('data/model.json');
@@ -97,7 +98,7 @@ assert.equal(displayed.snaps[0].date.slice(0, 4), '1950', 'the displayed ratings
 assert.equal(INSIGHTS_DATA.ratingExtremes.firstYear, 1950, 'the rating extremes say where their data starts');
 for (const [kind, identity, keys] of [
   ['drivers', 'driverId', ['driverHigh', 'driverLow']],
-  ['cars', 'constructorId', ['carHigh', 'carLow']],
+  ['cars', 'constructorId', [null, 'carLow']], // (the best cars are ranked by season, below)
 ]) {
   const ratings = displayed.snaps.flatMap((snap) =>
     snap[kind].map((row) => ({
@@ -108,6 +109,7 @@ for (const [kind, identity, keys] of [
     })),
   );
   for (const [index, key] of keys.entries()) {
+    if (!key) continue;
     const extremes = INSIGHTS_DATA.ratingExtremes[key];
     assert.equal(extremes.length, 25, `${key} lists 25 entities`);
     // (each entity once, checked below by id: two cars of different eras can share a name, as the Mercedes of 1955 and of 2019 do)
@@ -132,7 +134,7 @@ for (const [kind, identity, keys] of [
       for (const [position, row] of extremes.entries()) {
         assert.ok(Math.abs(row.rating - expected[position].rating) < 0.056, `${key}: ${row.name}`);
         assert.ok(row.places[0] <= position + 1 && position + 1 <= row.places[1], `${key}: ${row.name} is within its range of places`);
-        if (kind === 'drivers') assert.ok(row.dominance > 0 && row.dominance < 100, `${key}: ${row.name} has a dominance`);
+        assert.ok(row.dominance > 0 && row.dominance < 100, `${key}: ${row.name} has a dominance`);
       }
     } else {
       const bestById = new Map();
@@ -158,6 +160,33 @@ for (const [kind, identity, keys] of [
   }
 }
 assert.equal(INSIGHTS_DATA.ratingExtremes.driverHighMinimumStarts, 20, 'driver peaks count from 20 Grand Prix starts');
+// The best cars, season by season: the findings match the module the pages use, and a car's chance is measured against its own era.
+const bestCars = INSIGHTS_DATA.ratingExtremes.carHigh;
+const expectedCars = carSeasons(displayed.snaps).slice(0, 25);
+assert.deepEqual(
+  bestCars.map((row) => [row.constructorId, row.name, row.year]),
+  expectedCars.map((row) => [row.constructorId, row.name, row.year]),
+  'the 25 most dominant car-seasons',
+);
+for (const [position, row] of bestCars.entries())
+  for (const field of ['chance', 'ownEra'])
+    assert.ok(Math.abs(row[field] - expectedCars[position][field]) < 0.06, `${row.name} ${row.year}`);
+{
+  // A made-up history: a season twice as spread out as the others, with the same standing, ranks its best car with theirs.
+  const weekend = (year, gap) => ({
+    year,
+    cars: Array.from({ length: 8 }, (_, i) => ({ constructorId: `${i}`, name: `Car ${i}`, overall: 1000 - i * gap - (i ? gap : 0) })),
+  });
+  const history = (gapOf) =>
+    Array.from({ length: 40 }, (_, i) => 1990 + i).flatMap((year) => Array.from({ length: 8 }, () => weekend(year, gapOf(year))));
+  const even = carSeasons(history(() => 10)).filter((row) => row.constructorId === '0');
+  assert.ok(Math.max(...even.map((row) => row.chance)) - Math.min(...even.map((row) => row.chance)) < 1e-6, 'equal eras rank alike');
+  const spreadOut = carSeasons(history((year) => (year < 2010 ? 30 : 10))).filter((row) => row.constructorId === '0');
+  const at = (year) => spreadOut.find((row) => row.year === year);
+  assert.ok(at(1995).ownEra - at(2020).ownEra > 10, 'the earlier cars were further ahead in their time');
+  assert.ok(Math.abs(at(1995).chance - at(2020).chance) < 1, 'and are level once measured against their era');
+  assert.equal(carSeasons(history(() => 10).slice(0, 5)).length, 0, 'a season counts from its sixth race');
+}
 for (const key of ['driverLow', 'carHigh', 'carLow'])
   assert.equal(INSIGHTS_DATA.ratingExtremes[`${key}MinimumStarts`], undefined, `${key} has no minimum`);
 const highestDriver = INSIGHT_CARDS.find((card) => card.id === 'driver-peak-ratings');

@@ -66,8 +66,9 @@ function ratingExtremeCard({ id, title, label, key, entity, highest }) {
         ? `${first.name}, by peak rating: ${formatInteger(first.rating)} over ${data.ratingExtremes.sustainedRaces} races, ${seasonsOf(first)}.`
         : `${first.name}, by lowest rating: ${formatInteger(first.rating)} after the ${first.year} ${first.grandPrix}.`;
     },
-    // A ranking: one row per driver or team, with a short bar for its distance from the 1000 reference. A peak also has the places it takes
-    // under each way of comparing eras, and a driver's peak the chance of finishing ahead of the five best others of the time.
+    // A ranking: one row per driver or team, with a short bar for its distance from the 1000 reference. A peak (drivers only: the best cars are
+    // ranked by season, below) also has the places it takes under each way of comparing eras, and the chance of finishing ahead of the five best
+    // others of the time.
     body: (data) => {
       const rows = data.ratingExtremes[key];
       const distance = (row) => Math.max(0, highest ? row.rating - 1000 : 1000 - row.rating);
@@ -82,19 +83,18 @@ function ratingExtremeCard({ id, title, label, key, entity, highest }) {
           rows.map((row, index) => [index + 1, row.name, `${row.year} ${row.grandPrix}`, formatInteger(row.rating), bar(row)]),
           [0, 3],
         )}</div>`;
-      const driver = entity === 'driver';
       return `<div class="rating-ranking rating-ranking-runs" data-chart="ranking">${tableHtml(
-        ['#', name, 'Seasons', 'Rating', 'Places', ...(driver ? ['Ahead of the top 5'] : []), ''],
+        ['#', name, 'Seasons', 'Rating', 'Places', 'Ahead of the top 5', ''],
         rows.map((row, index) => [
           index + 1,
           row.name,
           row.fromYear === row.year ? String(row.year) : `${row.fromYear}–${row.year}`,
           formatInteger(row.rating),
           places(row),
-          ...(driver ? [`${formatInteger(row.dominance)}%`] : []),
+          `${formatInteger(row.dominance)}%`,
           bar(row),
         ]),
-        driver ? [0, 3, 4, 5] : [0, 3, 4],
+        [0, 3, 4, 5],
       )}</div>`;
     },
     how: (data) => {
@@ -102,14 +102,7 @@ function ratingExtremeCard({ id, title, label, key, entity, highest }) {
       const common = `Each ${entity === 'driver' ? 'driver' : 'team'} appears once, and the bar is the distance ${highest ? 'above' : 'below'} 1000, the level of the leading field of the time. These are the displayed ratings of Ratings and History: against the level of the leading field${entity === 'driver' ? ' and, for drivers, its spread, so that a point is worth the same in every era (the leading drivers of the 1950s were about twice as far apart as those of today)' : ''}. Data starts in ${extremes.firstYear}. Historical estimates can change as new races are added, early ratings depend on the starting assumptions, and comparisons across eras rest on that assumption.`;
       if (!highest)
         return `The lowest displayed overall ${entity} rating reached after a rated Grand Prix; even short careers count. ${common}`;
-      const starts = extremes[`${key}MinimumStarts`]
-        ? ` A driver's weekends count after ${extremes[`${key}MinimumStarts`]} Grand Prix starts, because earlier ones can rest on a few races against barely tested teammates.`
-        : '';
-      const dominance =
-        entity === 'driver'
-          ? ' "Ahead of the top 5" is the chance, in the model\'s own odds over the same races, of finishing ahead of each of the five highest-rated other drivers of the time in equal cars.'
-          : '';
-      return `The best average displayed overall rating over ${extremes.sustainedRaces} rated Grands Prix in a row, with no break longer than a season: a run, not one weekend.${starts} "Places" is the range of places the ${entity} takes under ${entity === 'driver' ? 'three' : 'two'} ways of comparing eras: this one, the best single weekend${entity === 'driver' ? ', and the same run against the level of the field alone, without its spread' : ''}.${dominance} ${common}`;
+      return `The best average displayed overall rating over ${extremes.sustainedRaces} rated Grands Prix in a row, with no break longer than a season: a run, not one weekend. A driver's weekends count after ${extremes.driverHighMinimumStarts} Grand Prix starts, because earlier ones can rest on a few races against barely tested teammates. "Places" is the range of places the driver takes under three ways of comparing eras: this one, the best single weekend, and the same run against the level of the field alone, without its spread. "Ahead of the top 5" is the chance, in the model's own odds over the same races, of finishing ahead of each of the five highest-rated other drivers of the time in equal cars. ${common}`;
     },
     draw: () => {},
   };
@@ -132,14 +125,37 @@ export const INSIGHT_CARDS = [
     entity: 'driver',
     highest: false,
   }),
-  ratingExtremeCard({
+  {
     id: 'car-peak-ratings',
+    topic: 'extremes',
+    kind: 'model',
     title: 'What is the best car since 1950?',
     label: 'Best car since 1950?',
-    key: 'carHigh',
-    entity: 'car',
-    highest: true,
-  }),
+    lead: (data) => {
+      const [first, second] = data.ratingExtremes.carHigh;
+      return `The ${first.name} of ${first.year}, the most dominant car against the best of its own era, ahead of the ${second.name} of ${second.year}.`;
+    },
+    // One row per car and season, with a short bar for how far its chance is above an even one.
+    body: (data) => {
+      const rows = data.ratingExtremes.carHigh;
+      const width = (row) => ((100 * (row.chance - 50)) / (rows[0].chance - 50)).toFixed(1);
+      return `<div class="rating-ranking" data-chart="ranking">${tableHtml(
+        ['#', 'Car', 'Season', 'Era-adjusted', 'In its time', ''],
+        rows.map((row, index) => [
+          index + 1,
+          row.name,
+          String(row.year),
+          `${formatInteger(row.chance)}%`,
+          `${formatInteger(row.ownEra)}%`,
+          `<span class="rating-ranking-bar" style="width:${width(row)}%;background:var(--s2)"></span>`,
+        ]),
+        [0, 3, 4],
+      )}</div>`;
+    },
+    how: (data) =>
+      `Each car is ranked by season, so a team can appear more than once; it must have raced in at least half of the season's Grands Prix. "In its time" is the chance, in the model's own odds over that season, of finishing ahead of each of the five highest-rated other cars, with equal drivers. How dominant the best cars were differs from era to era, so "Era-adjusted" measures that chance against the three most dominant cars of every season within five years, on the scale of 2014–2025. This assumes that the best cars of every era were equally dominant, so it cannot say that one era was closer than another. When a team has two great drivers, the model gives them much of the credit, and the car less. Data starts in ${data.ratingExtremes.firstYear}, and historical estimates can change as new races are added.`,
+    draw: () => {},
+  },
   ratingExtremeCard({
     id: 'car-low-ratings',
     title: 'What is the worst car since 1950?',

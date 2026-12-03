@@ -10,8 +10,10 @@ import {
   REFERENCE_FIELD_SIZE,
   REFERENCE_HALF_LIFE,
   REFERENCE_SPREAD_SEASONS,
+  REGULAR_SHARE,
   SPREAD_FIELD_SIZE,
 } from '../site/js/rating-reference.js';
+import { startsOf } from '../tools/race-starts.mjs';
 import { withAnnualUncertainty } from '../site/js/retrospective-uncertainty.js';
 import { ratingRows } from '../site/js/ratings-view.js';
 
@@ -28,7 +30,8 @@ const fixture = {
 };
 const reference = buildRatingReference(fixture, 'fixture');
 assert.equal(REFERENCE_HALF_LIFE, 20);
-assert.deepEqual(REFERENCE_FIELD_SIZE, { drivers: 20, cars: 10 });
+assert.deepEqual(REFERENCE_FIELD_SIZE, { drivers: 'regulars', cars: 10 });
+assert.equal(REGULAR_SHARE, 0.5);
 for (const [kind, origin, change] of [
   ['drivers', 1000, 20],
   ['cars', 1040, 40],
@@ -52,17 +55,42 @@ assert.deepEqual(
 assert.notDeepEqual(alteredReference.snapshots[11], reference.snapshots[11], 'the following weekend incorporates the new field slowly');
 const prefix = buildRatingReference({ snaps: fixture.snaps.slice(0, 10) }, 'fixture');
 assert.deepEqual(levels(prefix.snapshots), levels(reference.snapshots.slice(0, 10)), 'future weekends do not revise the levels');
-// The reference field is the 20 highest-rated drivers and the 10 highest-rated cars, ranked separately for each output.
+// The drivers' field is the season's regular drivers (in at least half its races); the cars' is the 10 highest-rated, ranked for each output.
 const field = (prefix, count, start, step) => Array.from({ length: count }, (_, index) => row(start + step * index, `${prefix}${index}`));
-const fullGrid = { snaps: [{ raceId: 0, drivers: field('d', 20, 1000, 2), cars: field('c', 10, 1000, 4) }] };
+const season = (drivers, cars, weekends = 4) =>
+  Array.from({ length: weekends }, (_, index) => ({
+    raceId: index,
+    year: 2000,
+    drivers: structuredClone(drivers),
+    cars: structuredClone(cars),
+  }));
+const fullGrid = { snaps: season(field('d', 20, 1000, 2), field('c', 10, 1000, 4)) };
 const largeGrid = structuredClone(fullGrid);
-largeGrid.snaps[0].drivers.push(...field('backmarker', 8, 900, 1));
-largeGrid.snaps[0].cars.push(...field('backmarker', 4, 900, 1));
+largeGrid.snaps[0].drivers.push(...field('part-timer', 8, 900, 1)); // in one race of four: not regulars
+largeGrid.snaps[0].cars.push(...field('backmarker', 4, 900, 1)); // below the 10 highest-rated cars
 const fullGridReference = buildRatingReference(fullGrid, 'fixture').snapshots[0];
 assert.deepEqual(
   buildRatingReference(largeGrid, 'fixture').snapshots[0],
   fullGridReference,
-  'entrants below the reference field do not move it',
+  'part-time drivers and cars below the reference field do not move it',
+);
+const regularBackmarkers = structuredClone(fullGrid);
+for (const snapshot of regularBackmarkers.snaps) snapshot.drivers.push(...field('backmarker', 8, 900, 1));
+assert.ok(
+  buildRatingReference(regularBackmarkers, 'fixture').snapshots[0].drivers.qual < fullGridReference.drivers.qual,
+  'regular backmarkers are part of the field of the drivers',
+);
+// With the starts given, a driver who entered every race but started none (did not qualify) is not a regular.
+const withNonStarters = structuredClone(regularBackmarkers);
+const started = new Set(
+  withNonStarters.snaps.flatMap((snapshot) =>
+    snapshot.drivers.filter((driver) => driver.driverId.startsWith('d')).map((driver) => `${snapshot.raceId}|${driver.driverId}`),
+  ),
+);
+assert.deepEqual(
+  buildRatingReference(withNonStarters, 'fixture', started).snapshots[0].drivers,
+  fullGridReference.drivers,
+  'non-starters are not regulars',
 );
 close(fullGridReference.drivers.qual, 1019);
 close(fullGridReference.drivers.race, 1039);
@@ -105,7 +133,14 @@ const retrospective = deserialize(await readFile('data/retrospective.json', 'utf
 const referenceFile = JSON.parse(await readFile('data/rating-reference.json', 'utf8'));
 assert.deepEqual(
   referenceFile,
-  { ...buildRatingReference(retrospective.model, retrospective.refitHash), licence: retrospective.licence },
+  {
+    ...buildRatingReference(
+      retrospective.model,
+      retrospective.refitHash,
+      startsOf(await readFile('data/results.csv', 'utf8'), await readFile('data/status.csv', 'utf8')),
+    ),
+    licence: retrospective.licence,
+  },
   'saved reference is current',
 );
 const model = withHistories(filtered.model);

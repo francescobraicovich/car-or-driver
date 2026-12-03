@@ -1,16 +1,21 @@
 // Presentation only: forecasts and inference retain the model's original coordinates.
 //
-// A displayed rating is measured against the leading field of its own time, in two ways. Its level: the median of the 20 highest-rated drivers
-// (or 10 highest-rated cars) at earlier weekends, with a 20-weekend half-life, is 1000. Its spread, for drivers: a point is the share of the
-// spread of the 10 highest-rated drivers (between their quartiles, smoothed both ways with a 60-weekend half-life) that it is in the seasons of
-// REFERENCE_SPREAD_SEASONS. The leading drivers of the 1950s were about twice as far apart as those of today; the same talent then shows as
-// twice the points, so their points are scaled down. The size of the age curve and the gaps between teammates in the same car show the same
-// compression (research/era-adjustment/). Cars keep their spread: how far one car stood from the others is what a car rating measures.
+// A displayed rating is measured against the field of its own time, in two ways. Its level: for drivers, the median of the season's regular
+// drivers (those entered in at least half its races), for cars the median of the 10 highest-rated cars, followed with a 20-weekend half-life
+// and frozen before each weekend, is 1000. Its spread, for drivers: a point is the share of the spread of the 10 highest-rated regular drivers
+// (between their quartiles, smoothed both ways with a 60-weekend half-life) that it is in the seasons of REFERENCE_SPREAD_SEASONS. The leading
+// drivers of the 1950s were about twice as far apart as those of today; the same talent then shows as twice the points, so their points are
+// scaled down. The size of the age curve and the gaps between teammates in the same car show the same compression (research/era-adjustment/).
+// The regulars, not the highest-rated entrants, set the drivers' level and spread because the fields of the 1950s were full of part-time and
+// amateur entrants who would pull the level down and lift every regular of that time. Cars keep their spread: how far one car stood from the
+// others is what a car rating measures, and no measure of the spread of the leading cars balanced the eras (research/era-adjustment/).
 import { withHistories } from '../../packages/core/src/weekend-histories.js';
 
 export const REFERENCE_HALF_LIFE = 20;
-/** The reference field is a fixed number of the highest-rated entrants, so grid size and turnover do not move it. */
-export const REFERENCE_FIELD_SIZE = { drivers: 20, cars: 10 };
+/** The reference field: the season's regular drivers, and a fixed number of the highest-rated cars, so grid size and turnover do not move it. */
+export const REFERENCE_FIELD_SIZE = { drivers: 'regulars', cars: 10 };
+/** A regular driver of a season is entered in at least this share of its races. */
+export const REGULAR_SHARE = 0.5;
 /** The spread of the leading drivers: of how many, how slowly it follows them, and the seasons whose spread a point is worth. */
 export const SPREAD_FIELD_SIZE = 10;
 export const SPREAD_HALF_LIFE = 60;
@@ -53,8 +58,32 @@ function smoothedBothWays(values, weight) {
   return pass(pass(values).reverse()).reverse();
 }
 
+/**
+ * The regular drivers of each weekend's season: those who started at least REGULAR_SHARE of its races (all of them if none did). `started`
+ * holds `raceId|driverId` of every start (tools/race-starts.mjs); without it, an entry counts as a start.
+ */
+function regularDrivers(model, started) {
+  const seasons = new Map();
+  for (const snapshot of model.snaps) {
+    const season = seasons.get(snapshot.year) ?? { races: 0, entries: new Map() };
+    season.races++;
+    for (const row of snapshot.drivers)
+      if (!started || started.has(`${snapshot.raceId}|${row.driverId}`))
+        season.entries.set(row.driverId, (season.entries.get(row.driverId) ?? 0) + 1);
+    seasons.set(snapshot.year, season);
+  }
+  return model.snaps.map((snapshot) => {
+    const season = seasons.get(snapshot.year);
+    const regulars = snapshot.drivers.filter((row) => season.entries.get(row.driverId) >= season.races * REGULAR_SHARE);
+    return regulars.length ? regulars : snapshot.drivers;
+  });
+}
+
 /** The references of every weekend, built from the snapshots they translate: the levels of drivers and cars, and the scale of drivers. */
-export function buildRatingReference(model, refitHash) {
+export function buildRatingReference(model, refitHash, started = null) {
+  const regulars = regularDrivers(model, started);
+  const fieldOf = (kind, index) => (kind === 'drivers' ? regulars[index] : model.snaps[index].cars);
+  const levelOf = (kind, values) => (kind === 'drivers' ? quantile(values, 0.5) : medianOfHighest(values, REFERENCE_FIELD_SIZE.cars));
   const levels = Object.fromEntries(
     KINDS.map((kind) => [
       kind,
@@ -62,10 +91,10 @@ export function buildRatingReference(model, refitHash) {
         OUTPUTS.map((output) => [
           output,
           followed(
-            model.snaps.map((snapshot) =>
-              medianOfHighest(
-                snapshot[kind].map((row) => row[output]),
-                REFERENCE_FIELD_SIZE[kind],
+            model.snaps.map((_, index) =>
+              levelOf(
+                kind,
+                fieldOf(kind, index).map((row) => row[output]),
               ),
             ),
             REFERENCE_WEIGHT,
@@ -80,9 +109,9 @@ export function buildRatingReference(model, refitHash) {
   const scales = Object.fromEntries(
     OUTPUTS.map((output) => {
       const spreads = smoothedBothWays(
-        model.snaps.map((snapshot) =>
+        model.snaps.map((_, index) =>
           spreadOfHighest(
-            snapshot.drivers.map((row) => row[output]),
+            regulars[index].map((row) => row[output]),
             SPREAD_FIELD_SIZE,
           ),
         ),
@@ -101,10 +130,11 @@ export function buildRatingReference(model, refitHash) {
     driverScale: pick(scales, index),
   }));
   return {
-    format: 3,
+    format: 4,
     refitHash,
     halfLife: REFERENCE_HALF_LIFE,
     fieldSize: REFERENCE_FIELD_SIZE,
+    regularShare: REGULAR_SHARE,
     spread: { fieldSize: SPREAD_FIELD_SIZE, halfLife: SPREAD_HALF_LIFE, seasons: REFERENCE_SPREAD_SEASONS },
     snapshots,
   };
@@ -116,9 +146,10 @@ export function buildRatingReference(model, refitHash) {
  */
 export function centredRatings(model, reference, refitHash) {
   if (
-    reference.format !== 3 ||
+    reference.format !== 4 ||
     reference.halfLife !== REFERENCE_HALF_LIFE ||
     KINDS.some((kind) => reference.fieldSize?.[kind] !== REFERENCE_FIELD_SIZE[kind]) ||
+    reference.regularShare !== REGULAR_SHARE ||
     reference.spread?.fieldSize !== SPREAD_FIELD_SIZE ||
     reference.spread?.halfLife !== SPREAD_HALF_LIFE ||
     reference.spread?.seasons?.join() !== REFERENCE_SPREAD_SEASONS.join() ||
