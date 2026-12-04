@@ -1,0 +1,1376 @@
+/* The pages of a driver, of a car and of two drivers, as dashboards (tools/page-template.mjs, `layout`): one flat sheet across the page, divided
+   into regions by hairlines. On a wide and tall window the sheet fills it and a long list scrolls within its own region; on a smaller one the
+   regions follow one another down the page. */
+.dashboard-page {
+  --sheet: #f6f7f9;
+  --line: rgb(10 11 15 / 0.18);
+  background: #d9dce2;
+}
+.dashboard-page .document-head {
+  padding: 12px 24px;
+}
+.dashboard-page .document-foot {
+  padding: 8px 24px 12px;
+}
+.document.dashboard {
+  display: block;
+  max-width: none;
+  margin: 0;
+  padding: 0 24px;
+}
+.dashboard-sheet {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  background: var(--sheet);
+}
+/* a region keeps the colours of a panel (stage.css) and none of its metal: no card inside the sheet */
+.dashboard .document-panel {
+  min-width: 0;
+  padding: 14px 20px 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.dashboard .dashboard-sheet > .document-panel:first-child {
+  border-top: 0;
+}
+
+/* the first region: the name, where it stands, and the ways into the site (on one line where there is room for all) */
+.dashboard .profile-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+.dashboard .profile-identity {
+  flex: 1 1 260px;
+}
+.dashboard .profile-surname {
+  font-size: clamp(28px, 2.6vw, 40px);
+}
+.dashboard .profile-identity .profile-meta {
+  margin-top: 6px;
+}
+.dashboard .profile-summary .profile-actions {
+  flex: 0 1 auto;
+  gap: 8px;
+  margin: 0;
+}
+.dashboard .profile-actions .document-button {
+  justify-content: center;
+}
+.dashboard .document-button {
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.dashboard .region-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 24px;
+  margin-bottom: 8px;
+}
+.dashboard .region-head .panel-title {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: 11.5px;
+}
+.region-head > a,
+.region-explanation {
+  margin-left: auto;
+}
+.region-head > a {
+  font-size: 13px;
+}
+.region-explanation summary {
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  font: italic 700 13px / 21px var(--text);
+  text-align: center;
+  list-style: none;
+  cursor: pointer;
+}
+.region-explanation summary::-webkit-details-marker {
+  display: none;
+}
+.region-explanation[open] {
+  flex-basis: 100%;
+}
+.region-explanation[open] summary {
+  background: var(--ink);
+  color: #fff;
+}
+.dashboard .region-explanation .panel-note {
+  margin: 8px 0 0;
+}
+.dashboard .panel-note {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+}
+
+.dashboard-body {
+  display: flex;
+  flex-direction: column;
+}
+.dashboard-column {
+  display: contents;
+}
+.region-teammates .region-body {
+  max-height: 26rem;
+  overflow: auto;
+  padding-right: 8px; /* clear of the scroll bar */
+}
+/* the headings of a table that scrolls stay in view, on the ground of the sheet so that no row shows through them */
+.dashboard .region-body .document-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--sheet);
+}
+
+.dashboard .rating-chart {
+  margin: 0;
+}
+.dashboard .chart-tick {
+  font-size: 13px;
+}
+
+/* the page of a driver: two ratings, large, each over where it puts the driver, in words; the place takes the colour of its rating. The first region
+   is written in two halves, which count only in a wide window; in a narrower one their parts take their places as if there were no halves */
+.summary-half {
+  display: contents;
+}
+.rank-title {
+  flex: 1 1 240px;
+  align-self: stretch; /* two ratings on one line start level, whatever the length of their sentences */
+  order: 1;
+  min-width: 0;
+  margin-top: 10px;
+  padding: 0 18px;
+  border-left: 1px solid var(--line);
+}
+.rank-rating {
+  display: block;
+  font: 800 clamp(44px, 3.4vw, 60px) / 1 var(--mono);
+  letter-spacing: -0.03em;
+}
+.rank-title h2 {
+  margin: 6px 0 0;
+  font: 700 clamp(15px, 1.15vw, 19px) / 1.3 var(--display);
+  text-wrap: balance;
+}
+.rank-prime .rank-rating,
+.rank-prime .rank-place {
+  color: #d90a04;
+}
+.rank-current .rank-rating,
+.rank-current .rank-place {
+  color: var(--driver);
+}
+.rank-title p {
+  margin: 5px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.rank-title .rank-reason {
+  max-width: 34em;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+/* the button that opens the head to head choices takes the look of the links beside it */
+.dashboard button.document-button {
+  justify-content: center;
+  max-width: none;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.dashboard button.document-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.dashboard button.document-button.primary:hover,
+.dashboard button.document-button.primary:focus-visible {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.comparison-menu {
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(70vh, 540px);
+  overflow: auto;
+  padding: 18px 22px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 18px 60px rgb(10 11 15 / 0.35);
+}
+.comparison-menu::backdrop {
+  background: rgb(10 11 15 / 0.35);
+}
+.comparison-menu .panel-title {
+  margin-bottom: 10px;
+}
+.comparison-menu .versus-meta {
+  display: inline;
+}
+.comparison-menu p:last-child {
+  margin: 12px 0 0;
+}
+
+/* the chart of a career; what its caption says is in the "i" of its region */
+:is(.dashboard-driver, .dashboard-team, .dashboard-pair) .rating-chart figcaption {
+  display: none;
+}
+
+/* every teammate: qualifying and races, each marked won or lost */
+.dashboard .teammate-table th,
+.dashboard .teammate-table td {
+  vertical-align: middle;
+  padding-block: 7px;
+}
+.dashboard .teammate-table td {
+  white-space: nowrap;
+}
+/* the figures take the room they need, and the name the rest */
+.teammate-table thead th + th,
+.teammate-table td {
+  width: 1%;
+}
+.teammate-table td b {
+  display: inline-block;
+  min-width: 5.2ch;
+  margin-left: 7px;
+  font-weight: 700;
+}
+.verdict {
+  display: inline-block;
+  min-width: 46px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  color: #fff;
+  font: 700 10px / 1.5 var(--display);
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.verdict.ahead {
+  background: var(--ahead);
+}
+.verdict.behind {
+  background: var(--behind);
+}
+.verdict.level {
+  background: #5b6079;
+}
+.verdict-none {
+  color: var(--ink-3);
+}
+.teammate-total th,
+.teammate-total td {
+  border-bottom: 1px solid var(--line);
+}
+.dashboard .teammate-table thead th {
+  white-space: nowrap;
+}
+.teammate-total th {
+  font: 700 10px var(--display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.dashboard .versus-meta {
+  font-size: 11px;
+}
+.dashboard .versus-gap {
+  font-size: 14px;
+}
+
+/* the page of a car: its name, smaller when it carries the name of its entrant */
+.dashboard.dashboard-team .long-name .profile-surname {
+  font-size: clamp(19px, 2vw, 28px);
+}
+/* its best seasons side by side, each a chance, large, and under it its place in words */
+.prime-seasons {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.prime-seasons li {
+  min-width: 0;
+  padding: 0 18px;
+  border-left: 1px solid var(--line);
+}
+.prime-seasons li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.prime-seasons p {
+  margin: 6px 0 0;
+  font: 700 clamp(14px, 1.05vw, 17px) / 1.3 var(--display);
+  text-wrap: balance;
+}
+.region-prime .rank-reason {
+  max-width: 46em;
+  margin: 0;
+  font-size: 15px;
+}
+
+/* the best seasons and the current one, drawn over the line of a car's rating */
+.rating-chart-highlighted svg {
+  overflow: visible; /* the name over the highest rating */
+}
+.rating-chart-highlighted .chart-line {
+  stroke: #5b6079;
+  stroke-width: 1.4;
+}
+.rating-chart-highlighted .chart-point {
+  fill: #5b6079;
+}
+.chart-highlight {
+  fill: none;
+  stroke: #d90a04;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chart-highlight.current {
+  stroke: var(--driver);
+}
+.chart-highlight-point,
+.chart-highlight-name {
+  fill: #d90a04;
+}
+.chart-highlight-point.current,
+.chart-highlight-name.current {
+  fill: var(--driver);
+}
+.chart-highlight-name {
+  stroke: var(--sheet);
+  stroke-width: 3px;
+  paint-order: stroke;
+  font: 700 12px var(--mono);
+}
+
+/* a car among the other cars (tools/car-season-charts.mjs): red for its best seasons, blue for the current one, as above them */
+.field-chart {
+  margin: 0;
+}
+.field-chart svg {
+  display: block;
+  width: calc(100% - 52px);
+  height: 340px;
+  margin: 18px 8px 26px 44px;
+  overflow: visible;
+}
+.field-chart text {
+  fill: var(--ink-3);
+  font: 11px var(--mono);
+}
+.field-grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+.field-car {
+  fill: rgb(10 11 15 / 0.2);
+}
+.field-link {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+.field-size {
+  stroke: rgb(10 11 15 / 0.1);
+  stroke-width: 3;
+}
+.field-own {
+  fill: var(--ink);
+  stroke: var(--sheet);
+  stroke-width: 1.5;
+}
+.field-own.current {
+  fill: var(--driver);
+}
+.field-own.prime {
+  fill: #d90a04;
+}
+.field-own.prime.current {
+  stroke: var(--driver);
+  stroke-width: 3;
+}
+.field-chart text.field-label {
+  fill: #d90a04;
+  stroke: var(--sheet);
+  stroke-width: 3px;
+  paint-order: stroke;
+  font-weight: 700;
+}
+.field-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--ink-3);
+  font: 11.5px var(--mono);
+}
+.field-key::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.field-key.current::before {
+  background: var(--driver);
+}
+.field-key.prime::before {
+  background: #d90a04;
+}
+.field-key.other::before {
+  background: rgb(10 11 15 / 0.25);
+}
+/* under the chart of the rating, and as wide as its plot (site/js/rating-chart.js, CHART: 46 and 14 of 760 at the sides) */
+.field-places svg {
+  width: 92.1%;
+  height: 150px;
+  margin: 8px 0 26px 6.05%;
+}
+
+/* the teammates and their teammates (site/js/teammate-neighbourhood-chart.js) */
+.teammate-network {
+  margin: 0;
+}
+.network-moments {
+  align-self: flex-start;
+  margin-bottom: 6px;
+}
+/* the drawing takes the shape of its box (site/js/teammate-neighbourhood-chart.js), so the box is given a shape of its own */
+.teammate-network svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 640px;
+  aspect-ratio: 640 / 540;
+}
+.network-link {
+  stroke: rgb(10 11 15 / 0.13);
+  stroke-width: 1;
+}
+.network-link.ahead,
+.network-link.behind,
+.network-link.level {
+  stroke-width: 2.2;
+}
+.network-link.ahead {
+  stroke: var(--ahead);
+}
+.network-link.behind {
+  stroke: var(--behind);
+  stroke-dasharray: 6 4;
+}
+.network-link.level {
+  stroke: #5b6079;
+}
+.network-node circle {
+  fill: #7d889c;
+  /* a clear ring around the dot makes it easier to point at */
+  stroke: transparent;
+  stroke-width: 8px;
+}
+.network-node.first circle {
+  fill: var(--driver);
+}
+.network-node.centre circle {
+  fill: #eb330f;
+  stroke: #fff;
+  stroke-width: 3px;
+}
+.network-node text {
+  fill: var(--ink);
+  stroke: var(--sheet);
+  stroke-width: 3px;
+  paint-order: stroke;
+  font: 13px var(--text);
+  opacity: 0;
+  pointer-events: none;
+}
+.network-node.centre text {
+  font-weight: 800;
+}
+.network-node text.shown,
+.network-node:hover text,
+.network-node:focus-visible text {
+  opacity: 1;
+}
+.network-node:hover circle,
+.network-node:focus-visible circle {
+  stroke: var(--ink);
+  stroke-width: 2px;
+}
+.teammate-network figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  color: var(--ink-3);
+  font: 11.5px var(--mono);
+}
+.network-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.network-key::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #7d889c;
+}
+.network-key.centre::before {
+  background: #eb330f;
+}
+.network-key.first::before {
+  background: var(--driver);
+}
+.network-key.ahead::before,
+.network-key.behind::before {
+  width: 18px;
+  height: 0;
+  border-top: 3px solid var(--ahead);
+  border-radius: 0;
+  background: none;
+  vertical-align: middle;
+}
+.network-key.behind::before {
+  border-top: 3px dashed var(--behind);
+}
+
+.dashboard .document-table {
+  font-size: 12.5px;
+}
+.dashboard .document-table th,
+.dashboard .document-table td {
+  padding: 5px 10px 5px 0;
+}
+.dashboard .driver-list {
+  columns: 3 200px;
+  column-gap: 20px;
+  font-size: 13.5px;
+}
+.dashboard .driver-list li {
+  padding: 3px 0;
+}
+
+@media (max-width: 699px) {
+  .dashboard-page .document-head {
+    padding-inline: 12px;
+  }
+  .document.dashboard {
+    padding: 0 10px;
+  }
+  .dashboard .document-panel {
+    padding: 14px 12px 16px;
+  }
+  .dashboard .profile-identity {
+    flex-basis: 100%;
+  }
+  .dashboard .profile-summary .profile-actions {
+    order: 2;
+  }
+  /* links tall enough for a finger */
+  .dashboard .document-table th,
+  .dashboard .document-table td {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  .dashboard .document-table tbody a {
+    display: inline-block;
+    margin: -8px 0; /* a larger target in the same line, level with the plain text beside it */
+    padding: 8px 0;
+  }
+  .dashboard .driver-list li a,
+  .dashboard .region-head > a,
+  .dashboard-page .document-foot nav a {
+    display: inline-block;
+    padding: 8px 0;
+  }
+  .region-explanation summary {
+    width: 30px;
+    height: 30px;
+    line-height: 29px;
+  }
+  /* the chart is drawn at less than half its size: its figures are set larger */
+  .dashboard .rating-chart svg {
+    overflow: visible;
+  }
+  .dashboard .chart-tick {
+    font-size: 22px;
+  }
+  /* the years a little lower, clear of the lowest rating at this size */
+  .dashboard .chart-tick[text-anchor='middle'] {
+    transform: translateY(8px);
+  }
+  .dashboard .rank-title {
+    padding: 0;
+    border-left: 0;
+  }
+  /* a car: its standing directly under its name, and the two ways on each as wide as the page */
+  .dashboard-team .rank-title {
+    margin-top: 0;
+  }
+  .dashboard-team .profile-summary .profile-actions {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  /* the best seasons of a car one under another, each chance beside its words */
+  .prime-seasons {
+    grid-auto-flow: row;
+  }
+  .prime-seasons li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .prime-seasons li:first-child {
+    border-top: 0;
+  }
+  .prime-seasons .rank-rating {
+    flex: 0 0 3.1ch;
+    font-size: 34px;
+  }
+  .prime-seasons p {
+    margin: 0;
+    font-size: 15px;
+  }
+  .dashboard .chart-highlight-name {
+    stroke-width: 6px;
+    font-size: 23px;
+  }
+  .field-chart text {
+    font-size: 12px;
+  }
+  /* four columns on a phone: the label stands above its count, and the headings and figures are close together */
+  .dashboard .teammate-table th,
+  .dashboard .teammate-table td {
+    padding-right: 5px;
+  }
+  .dashboard .teammate-table thead th {
+    font-size: 8.5px;
+    letter-spacing: 0.02em;
+    white-space: normal;
+  }
+  .verdict {
+    min-width: 42px;
+  }
+  .teammate-table td b {
+    display: block;
+    min-width: 0;
+    margin: 2px 0 0;
+  }
+  .teammate-table td {
+    text-align: center;
+  }
+  .dashboard .teammate-table td.number,
+  .dashboard .teammate-table th.number {
+    width: 34px;
+    padding-right: 0;
+    text-align: right;
+  }
+  /* the title of a region keeps its words together; the link goes below it when there is no room beside */
+  .dashboard .region-head .panel-title {
+    flex-basis: 12em;
+  }
+  .dashboard-driver .region-teammates .region-body {
+    max-height: 34rem;
+  }
+  .comparison-menu .driver-list {
+    columns: 2 130px;
+    column-gap: 14px;
+  }
+  .dashboard .teammate-table .versus-meta a {
+    margin: 0;
+    padding: 4px 0;
+  }
+  /* the graph too is drawn at about half its size */
+  .dashboard .teammate-network svg {
+    overflow: visible;
+  }
+  .dashboard .teammate-network .chart-tick {
+    font-size: 20px;
+  }
+  .network-node text {
+    font-size: 21px;
+    stroke-width: 5px;
+  }
+  .network-node circle {
+    stroke-width: 16px;
+  }
+}
+
+@media (min-width: 700px) {
+  .dashboard-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .region-chart,
+  .dashboard-driver .region-teammates,
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .region-network {
+    grid-column: 1 / -1;
+  }
+  :is(.dashboard-pair, .dashboard-team) .dashboard-region {
+    grid-column: 1 / -1;
+  }
+}
+
+/* in a narrower window the ranks of a driver start a line of their own: an empty item as wide as the region comes before them */
+@media (max-width: 1099px) {
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .profile-summary::before {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
+    margin-bottom: -16px; /* it takes no room of its own: the gap between lines is counted once */
+  }
+}
+
+/* in two lines or more, the ranks of a driver come directly under the name */
+@media (max-width: 999px) {
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .profile-actions {
+    order: 2;
+  }
+}
+
+@media (min-width: 1240px) {
+  .dashboard .profile-identity {
+    flex: 0 0 auto;
+    min-width: 240px;
+    max-width: 360px;
+  }
+  .dashboard .profile-identity .profile-meta {
+    max-width: 270px;
+  }
+  .dashboard .profile-surname {
+    font-size: clamp(26px, 2.2vw, 36px);
+  }
+  .dashboard .profile-summary .profile-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* a wide window: the name of a driver, the two ranks and the ways into the site on one line, in two halves as wide as the columns below, so that the
+   line before the current rank stands over the line between them */
+@media (min-width: 1100px) {
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .profile-summary {
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0;
+    padding: 28px 0 20px;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .summary-half {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    min-width: 0;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .profile-identity {
+    flex: 0 0 auto;
+    min-width: 230px;
+    max-width: 440px; /* a surname of thirteen letters stays on one line */
+    padding: 0 20px;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .profile-surname {
+    font-size: clamp(26px, 2.2vw, 36px);
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .rank-title {
+    flex: 1 1 0;
+    order: 0;
+    margin: 0;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .profile-actions {
+    flex-direction: column;
+    align-items: stretch;
+    padding-right: 20px;
+  }
+}
+/* and not very wide: closer */
+@media (min-width: 1100px) and (max-width: 1499px) {
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .profile-identity {
+    padding: 0 14px;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .profile-actions {
+    padding-right: 14px;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .rank-title {
+    padding: 0 12px;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .profile-actions .document-button {
+    padding: 0 12px;
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* a large window: the sheet fills it */
+@media (min-width: 1100px) and (min-height: 740px) {
+  .dashboard-page {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .document.dashboard {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .dashboard-sheet {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .dashboard-body {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: row;
+    min-height: 0;
+    border-top: 1px solid var(--line);
+  }
+  .dashboard-column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .dashboard .dashboard-body > * + * {
+    border-left: 1px solid var(--line);
+  }
+  .dashboard .dashboard-body > .document-panel,
+  .dashboard .dashboard-column > :first-child {
+    border-top: 0;
+  }
+  .dashboard .dashboard-region {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .dashboard .region-body {
+    flex: 1 1 0;
+    max-height: none;
+    min-height: 0;
+    overflow: auto;
+  }
+  .dashboard .region-chart,
+  .dashboard .region-measures,
+  .dashboard .region-forecast,
+  .dashboard .region-unlinked {
+    flex: 0 0 auto;
+    order: 0;
+  }
+  .dashboard .region-chart .region-body,
+  .dashboard .region-measures .region-body,
+  .dashboard .region-forecast .region-body,
+  .dashboard .region-unlinked .region-body {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+  /* a driver: the career and the teammates at the left, the graph of the teammates over the whole height at the right */
+  /* exactly half, the width of a half of the first region; alone, the whole */
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .dashboard-column {
+    flex: 0 0 50%;
+    overflow: auto;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .dashboard-column:only-child {
+    flex-grow: 1;
+  }
+  /* in a short window the teammates keep a few lines, and the column scrolls to them */
+  .dashboard-driver .region-teammates {
+    flex: 1 0 290px;
+    min-height: 290px;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .region-network {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .region-network .region-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .teammate-network {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .teammate-network svg {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    aspect-ratio: auto;
+  }
+  /* closer, so that more teammates are in view */
+  :is(.dashboard-driver, .dashboard-team, .dashboard-pair) .dashboard-column .document-panel {
+    padding-block: 10px;
+  }
+  .dashboard-driver .teammate-table th,
+  .dashboard-driver .teammate-table td {
+    padding-block: 4px;
+  }
+  /* a table scrolls with its region, so that its headings stay in view */
+  .dashboard .document-table-scroll {
+    overflow: visible;
+  }
+}
+
+/* ── the page of two drivers (site/js/head-to-head-content.js) ──
+   The first driver is red and the second blue, on every name, figure, word and line of theirs. Small red text takes the red of the site's theme
+   (--car is too faint on the sheet for it: 3.8 to 1); the large figures keep --car, as the bar and the chart do. */
+.dashboard .side-first {
+  color: #d90a04;
+}
+.dashboard .side-second {
+  color: var(--driver);
+  text-align: left;
+}
+.dashboard .head-to-head-sides .side-first b {
+  color: var(--car);
+}
+.dashboard .rank-title.side-first,
+.dashboard .rank-title.side-second {
+  color: inherit;
+}
+.dashboard .side-first .rank-rating,
+.dashboard .side-first .rank-place {
+  color: #d90a04;
+}
+.dashboard .side-second .rank-rating,
+.dashboard .side-second .rank-place {
+  color: var(--driver);
+}
+.dashboard .verdict.side-first,
+.dashboard .verdict.side-second {
+  color: #fff;
+}
+.dashboard .verdict.side-first {
+  background: #d90a04;
+}
+.dashboard .verdict.side-second {
+  background: var(--driver);
+}
+
+/* the two names, each a link; side by side where there is room */
+.dashboard .pair-name {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 14px;
+}
+.pair-driver {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-decoration: none;
+}
+.pair-driver:hover .profile-surname,
+.pair-driver:focus-visible .profile-surname {
+  text-decoration: underline;
+}
+.dashboard .pair-name .profile-surname {
+  font-size: clamp(18px, 2.4vw, 34px);
+  overflow-wrap: anywhere;
+}
+.dashboard .pair-name .profile-versus {
+  font-size: 13px;
+}
+
+/* the answer of any two: two halves as wide as the columns below, so that the line between them stands over the line between the columns */
+.dashboard .pair-career {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  padding-top: 24px;
+}
+.dashboard .pair-career > * {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.dashboard .pair-career .pair-name,
+.dashboard .pair-career .head-to-head-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+}
+.dashboard .pair-career .pair-name {
+  position: relative;
+  align-items: end;
+}
+.dashboard .pair-career .pair-name .profile-versus {
+  position: absolute;
+  right: calc(50% + 16px);
+  bottom: 6px;
+}
+.dashboard .pair-career .pair-driver:last-child,
+.dashboard .pair-career .head-to-head-sides > div + div {
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+.dashboard .pair-career .head-to-head-sides > div {
+  padding-top: 14px;
+}
+.dashboard .head-to-head-sides b {
+  font-size: clamp(44px, 5vw, 68px);
+}
+.dashboard .pair-career .head-to-head-split {
+  margin: 12px 0 10px;
+}
+.dashboard .head-to-head-answer {
+  margin: 0;
+  font: 700 clamp(15px, 1.25vw, 19px) / 1.4 var(--display);
+  text-wrap: balance;
+}
+.dashboard .pair-career > .head-to-head-choices {
+  flex: 1 1 380px;
+  align-items: center;
+}
+.dashboard .pair-career > .profile-actions {
+  flex: 0 1 auto;
+  flex-direction: row;
+  margin-top: 16px;
+}
+.dashboard .pair-career > .head-to-head-condition-fields {
+  order: 1;
+}
+.head-to-head-condition-fields[hidden] {
+  display: none;
+}
+.dashboard .head-to-head-modes button,
+.dashboard .network-moments button {
+  min-height: 34px;
+}
+.info-button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: italic 700 13px var(--text);
+  cursor: pointer;
+}
+.comparison-menu .head-to-head-when {
+  margin: 0 0 6px;
+}
+.comparison-menu .pair-pick {
+  margin: 0 0 12px;
+}
+
+/* two teammates: the names and where they shared a car, then who beat whom there */
+.dashboard .pair-record .pair-name {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 2px;
+}
+.dashboard .pair-record .profile-meta {
+  margin-top: 8px;
+}
+.region-forecast .head-to-head-answer {
+  margin-top: 6px;
+}
+.dashboard .region-forecast .head-to-head-sides .side-second {
+  text-align: right;
+}
+.dashboard .region-forecast .head-to-head-choices {
+  align-items: center;
+  margin-bottom: 0;
+}
+
+/* the careers: each prime a thick stretch of its line, in place of the markers of a single date */
+.chart-level {
+  stroke-width: 7px;
+  stroke-linecap: round;
+  opacity: 0.4;
+}
+.chart-level.chart-series-1 {
+  stroke: var(--car);
+}
+.chart-level.chart-series-2 {
+  stroke: var(--driver);
+}
+[data-chart][data-shown='prime'] .chart-marker,
+[data-chart]:not([data-shown='prime']) .chart-level {
+  display: none;
+}
+.dashboard .career-sliders {
+  margin-top: 6px;
+}
+.career-slider output {
+  min-width: 9ch;
+  font: 11.5px var(--mono);
+  letter-spacing: 0;
+}
+/* the labels of the sliders name the two lines in their colours: a legend would say it again */
+.dashboard-pair .chart-legend {
+  display: none;
+}
+.dashboard .career-slider-1 span {
+  color: #d90a04;
+}
+.dashboard .career-slider-2 span {
+  color: var(--driver);
+}
+
+/* side by side: each measure judged apart, with a word on the one ahead */
+.dashboard .pair-table th,
+.dashboard .pair-table td {
+  padding-block: 6px;
+  vertical-align: middle;
+}
+.pair-table thead th + th,
+.pair-table td {
+  width: 27%;
+}
+.pair-table td b {
+  display: inline-block;
+  min-width: 4.5ch;
+  margin-right: 8px;
+  font: 800 14px var(--mono);
+}
+.pair-table td small {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.region-measures .rank-reason,
+.region-unlinked .rank-reason {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+/* the teammates between the two drivers */
+.network-node.opposite circle {
+  fill: var(--driver);
+  stroke: #fff;
+  stroke-width: 3px;
+}
+.network-node.opposite text {
+  font-weight: 800;
+}
+.network-node.chain circle {
+  fill: #5b6079;
+}
+.network-link.chain {
+  stroke: rgb(10 11 15 / 0.4);
+  stroke-width: 1.6;
+}
+.network-key.opposite::before {
+  background: var(--driver);
+}
+.network-key.chain::before {
+  background: #5b6079;
+}
+
+@media (max-width: 699px) {
+  .dashboard .pair-career .pair-name .profile-surname {
+    font-size: clamp(14px, 4.6vw, 28px);
+  }
+  .dashboard .pair-career .pair-name .profile-versus {
+    display: none; /* the line between the halves says as much */
+  }
+  .dashboard .pair-career .pair-driver:last-child,
+  .dashboard .pair-career .head-to-head-sides > div + div {
+    padding-left: 10px;
+  }
+  .dashboard .pair-career > .profile-actions {
+    flex: 1 1 100%;
+    flex-direction: column;
+  }
+  .info-button {
+    width: 34px;
+    height: 34px;
+  }
+  .pair-table td b {
+    display: block;
+    margin: 0 0 2px;
+  }
+  /* the graph of two drivers is drawn at its own size: no larger figures are needed */
+  .dashboard-pair .network-node text {
+    font-size: 13px;
+    stroke-width: 3px;
+  }
+  .dashboard-pair .network-node.chain circle {
+    stroke-width: 8px;
+  }
+  .dashboard.dashboard-pair .teammate-network .chart-tick {
+    font-size: 11px;
+  }
+}
+
+/* where there is room, each name and its chance stand on one line: the names at the outer edges, the two chances together at the middle */
+@media (min-width: 700px) {
+  .dashboard .pair-career {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .dashboard .pair-career > * {
+    grid-column: 1 / -1;
+  }
+  .dashboard .pair-career > .pair-name,
+  .dashboard .pair-career > .head-to-head-sides {
+    grid-row: 1;
+    align-items: center;
+  }
+  .dashboard .pair-career > .head-to-head-sides {
+    pointer-events: none; /* the names under it stay links */
+  }
+  .dashboard .pair-career .head-to-head-sides > div {
+    padding: 0 20px 0 0;
+    text-align: right;
+  }
+  .dashboard .pair-career .head-to-head-sides > div + div {
+    padding: 0 0 0 20px;
+    text-align: left;
+  }
+  .dashboard .pair-career .pair-name {
+    align-items: stretch;
+  }
+  .dashboard .pair-career .pair-driver {
+    justify-content: center;
+  }
+  .dashboard .pair-career .pair-driver:last-child {
+    align-items: flex-end;
+    text-align: right;
+  }
+  .dashboard .pair-career .pair-name .profile-versus {
+    display: none; /* the line between the halves says as much */
+  }
+  .dashboard .pair-career > .head-to-head-choices {
+    grid-column: 1;
+  }
+  .dashboard .pair-career > .profile-actions {
+    grid-column: 2;
+  }
+}
+
+/* the graph between two drivers keeps a height of its own */
+.dashboard-pair .dashboard-column > .region-network .teammate-network svg {
+  max-height: 520px;
+}
+
+/* a large window: the sheet fills it, and grows with its content: nothing of a car or of two drivers is held out of view in a region that scrolls */
+@media (min-width: 1100px) and (min-height: 740px) {
+  .dashboard-page:has(:is(.dashboard-pair, .dashboard-team)) {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .document:is(.dashboard-pair, .dashboard-team) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  :is(.dashboard-pair, .dashboard-team) .dashboard-sheet {
+    flex: 1 0 auto;
+    height: auto;
+    overflow: visible;
+  }
+  :is(.dashboard-pair, .dashboard-team) .dashboard-body {
+    flex: 1 0 auto;
+  }
+  :is(.dashboard-pair, .dashboard-team) .dashboard-column {
+    overflow: visible;
+  }
+  .dashboard-team .dashboard-region .region-body {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .dashboard-team .region-places,
+  .dashboard-team .region-field {
+    flex: 1 0 auto;
+  }
+  /* closer than the other dashboards, so that a car's page is one screen of a laptop */
+  .dashboard-team .profile-summary {
+    padding-block: 12px 10px;
+  }
+  .dashboard-team .document-panel {
+    padding-block: 10px;
+  }
+  /* the plots take the height their columns leave */
+  .dashboard-team .field-chart {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .dashboard-team .field-chart svg {
+    flex: 1 0 128px;
+    height: auto;
+  }
+  .dashboard-team .field-every-car svg {
+    flex-basis: 300px;
+  }
+  .dashboard-pair .dashboard-column > .region-network {
+    flex: 1 0 320px;
+    min-height: 320px;
+  }
+  .dashboard-pair .dashboard-column .region-forecast + .region-network {
+    flex-basis: 290px;
+    min-height: 290px;
+  }
+  .dashboard-pair .dashboard-column > .region-network .teammate-network svg {
+    max-height: none;
+  }
+  /* a forecast with no graph under it takes the height of its column */
+  .dashboard-pair .dashboard-column > .region-forecast:only-child {
+    flex: 1 0 auto;
+  }
+  .dashboard-pair .dashboard-column > .region-forecast:only-child .region-body {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .dashboard-pair .dashboard-column > .region-forecast:only-child .head-to-head-sides b {
+    font-size: clamp(56px, 6vw, 88px);
+  }
+}
+
+/* the name of a car has its half of the first region to itself: a long one, with its entrant, takes the whole of it */
+@media (min-width: 1100px) {
+  .dashboard-team .profile-identity {
+    flex: 1 1 0;
+    max-width: none;
+  }
+  /* a car with no counted season has its rating alone across the page: no taller than the other regions */
+  .dashboard-team .dashboard-column:only-child .rating-chart {
+    width: 100%;
+    max-width: 900px;
+    margin-inline: auto;
+  }
+}

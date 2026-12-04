@@ -9,7 +9,19 @@ import { centredRatings } from './rating-reference.js';
 import { withAnnualUncertainty } from './retrospective-uncertainty.js';
 import { CHART, chartScale, markerAttributes } from './rating-chart.js';
 import { RACE_LAPS, headToHeadForecasts, momentForecast, nextRaceForecast } from './head-to-head-forecasts.js';
-import { answerSentence, detailsHtml, forecastFor, headToHeadPanels, pairAddress, percent, whenLine } from './head-to-head-content.js';
+import {
+  HISTORY_HEIGHT,
+  answerSentence,
+  detailsHtml,
+  forecastFor,
+  headToHeadPanels,
+  momentDates,
+  momentLabel,
+  pairAddress,
+  percent,
+  whenLine,
+} from './head-to-head-content.js';
+import { chainData, initTeammateGraph, teammateChains, teammateLinks } from './teammate-neighbourhood-chart.js';
 import { esc } from './utils.js';
 
 const fetchJson = async (path) => {
@@ -62,6 +74,16 @@ async function fillPickers(form, chosen, { keepButton = false } = {}) {
   });
 }
 
+/** The record of two who were teammates, from their row of the list (see teammateRows in the build); null if they never were. */
+function drawnTeammates(rows, firstId, secondId) {
+  const row = rows.find(([a, b]) => (a === firstId && b === secondId) || (a === secondId && b === firstId));
+  if (!row) return null;
+  const [a, , races, first, last, qualifyingA, qualifyingB, racesA, racesB] = row;
+  const ordered = (x, y) => (a === firstId ? [x, y] : [y, x]);
+  const record = { qualifying: ordered(qualifyingA, qualifyingB), races: ordered(racesA, racesB) };
+  return { teams: [], first, last, races, record, average: null };
+}
+
 /** The data of the page of two drivers without a page of their own, worked out here as the build works it out for the others. */
 async function drawnData(firstId, secondId) {
   const [list, ratings] = await Promise.all([driverList(), historicalRatings()]);
@@ -74,20 +96,29 @@ async function drawnData(firstId, secondId) {
   const bothOnGrid = summaries.every((driver) => list.grid.includes(driver.id));
   const forecasts = headToHeadForecasts(
     { historical: ratings.display, filtered: bothOnGrid ? await currentRatings() : { snaps: [{ drivers: [] }] } },
-    summaries.map((driver) => ({ id: driver.id, best: driver.best.date })),
+    summaries,
   );
-  return { path: null, drivers: pair, teammates: null, forecasts };
+  const chains = teammateChains(teammateLinks(list.teammates), firstId, secondId);
+  return {
+    path: null,
+    drivers: pair,
+    teammates: drawnTeammates(list.teammates, firstId, secondId),
+    linked: chains.length > 0,
+    graph: chainData(chains, (id) => list.drivers.find((driver) => driver.id === id)),
+    forecasts,
+  };
 }
 
 /** The head to head on the page: the moment, the car, the dates and the conditions, and the figures they give. */
 function runHeadToHead(data) {
   const root = document.getElementById('headToHead');
-  const chart = document.querySelector('[data-chart] svg');
+  const chartBox = root.querySelector('[data-chart]');
+  const chart = chartBox.querySelector('svg');
   const series = data.drivers.map((driver) => ({ label: driver.name, rows: driver.rows }));
-  const scale = chartScale(series);
+  const scale = chartScale(series, HISTORY_HEIGHT);
   const ids = data.drivers.map((driver) => driver.id);
-  const view = { moment: 'best', car: 'same', chosen: null, next: data.forecasts.next, dates: null, work: 0 };
-  const fields = root.querySelector('.head-to-head-conditions');
+  const view = { moment: 'prime', car: 'same', chosen: null, next: data.forecasts.next, dates: null, work: 0 };
+  const fields = root.querySelector('[data-conditions]');
   const sliders = [...document.querySelectorAll('[data-slider]')];
 
   const forecast = () =>
@@ -112,11 +143,13 @@ function runHeadToHead(data) {
       button.setAttribute('aria-pressed', String(view.moment !== 'next' && button.dataset.car === view.car));
       button.disabled = view.moment === 'next'; // (the next race is in their own cars)
     }
-    if (shown?.dates) placeMarkers(shown.dates);
+    fields.hidden = view.moment !== 'next';
+    if (view.moment !== 'chosen' || shown?.dates) placeMarkers(momentDates(data, shown, view.moment));
   }
 
-  /** The markers and the sliders at the date each driver is taken at. */
-  function placeMarkers(dates) {
+  /** The markers, the sliders and their dates where each driver is taken; at the prime, the chart marks the whole stretch instead. */
+  function placeMarkers(dates, moment = view.moment) {
+    chartBox.dataset.shown = moment;
     data.drivers.forEach((driver, index) => {
       const at = driver.rows.findLastIndex((row) => row.date <= dates[index]);
       const row = driver.rows[Math.max(0, at)];
@@ -127,6 +160,7 @@ function runHeadToHead(data) {
         marker.querySelector('circle').setAttribute('cy', y);
       }
       if (sliders[index]) sliders[index].value = String(Math.max(0, at));
+      root.querySelector(`[data-slider-date="${index}"]`).textContent = momentLabel(driver, moment, row.date);
     });
   }
 
@@ -179,7 +213,7 @@ function runHeadToHead(data) {
     } else view.moment = button.dataset.moment;
     show();
   });
-  fields?.addEventListener('change', conditions);
+  fields.addEventListener('change', conditions);
 
   // a marker follows the pointer along the time axis; the driver nearer the pointer in time is the one moved
   let dragged = null;
@@ -193,7 +227,7 @@ function runHeadToHead(data) {
     const at = rows.findLastIndex((row) => row.date <= date);
     return rows[Math.max(0, at)].date;
   };
-  const markedDates = () => view.dates ?? forecast()?.dates ?? data.drivers.map((driver) => driver.best.date);
+  const markedDates = () => (view.moment === 'chosen' && view.dates) || momentDates(data, forecast(), view.moment);
   chart?.addEventListener('pointerdown', (event) => {
     const date = dateAt(event);
     const dates = markedDates();
@@ -207,7 +241,7 @@ function runHeadToHead(data) {
     const dates = [...markedDates()];
     dates[dragged] = nearest(dragged, dateAt(event));
     view.dates = dates;
-    placeMarkers(dates);
+    placeMarkers(dates, 'chosen');
   };
   chart?.addEventListener('pointermove', move);
   const release = () => {
@@ -222,7 +256,7 @@ function runHeadToHead(data) {
       const dates = [...markedDates()];
       dates[index] = data.drivers[index].rows[+slider.value].date;
       view.dates = dates;
-      placeMarkers(dates);
+      placeMarkers(dates, 'chosen');
     });
     slider.addEventListener('change', () => choose(view.dates));
   });
@@ -242,9 +276,12 @@ export async function initPairPage() {
     const data = await drawnData(a, b);
     if (!data) return fillPickers(form, [form.elements.a.value, form.elements.b.value]);
     const main = document.getElementById('content');
+    document.body.classList.add('dashboard-page'); // (the two drivers take the dashboard of a page of their own)
+    main.className = 'document dashboard dashboard-pair';
     main.innerHTML = headToHeadPanels(data);
     document.title = `${data.drivers[0].name} vs ${data.drivers[1].name}: head to head - Car or Driver`;
     fillPickers(main.querySelector('.pair-pick'), [a, b]);
+    if (data.graph) initTeammateGraph();
     return runHeadToHead(data);
   }
   const data = JSON.parse(document.getElementById('pairData').textContent);

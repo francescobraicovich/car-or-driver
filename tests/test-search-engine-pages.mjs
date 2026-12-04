@@ -10,6 +10,8 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DRIVER_PEAK_MINIMUM_STARTS, readRatings } from '../tools/driver-and-team-pages.mjs';
 import { sustainedPeak } from '../site/js/sustained-peak.js';
+import { neighbourhoodDrawing } from '../site/js/teammate-neighbourhood-chart.js';
+import { yearSpans } from '../tools/car-season-charts.mjs';
 import { INSIGHTS_DATA } from '../site/js/insights-data.js';
 import { csv } from '../packages/core/src/csv.js';
 
@@ -116,6 +118,14 @@ try {
     [],
     'the site map lists every race winner and the current grid',
   );
+  // the car pages in the site map are a fixed record and the current grid, whatever is written on them
+  const listedCars = JSON.parse(await readFile(join(ROOT, 'tools/listed-car-addresses.json'), 'utf8'));
+  const carRecord = [...published, ...listedCars, ...ratings.current.cars.map((row) => row.team.path)];
+  assert.deepEqual(
+    [...listed].filter((path) => path.startsWith('/teams/')).sort(),
+    [...new Set(carRecord.filter((path) => path.startsWith('/teams/')))].sort(),
+    'the car pages listed are those of the record and of the current grid',
+  );
   // thin pages of drivers and teams ask search engines to leave them out, and no other page does; none of them is in the site map
   const excluded = [];
   for (const file of pages)
@@ -161,16 +171,138 @@ try {
   // a driver's page: the way to History beside the rating as well as at the top
   const hamilton = await readFile(fileAt('/drivers/lewis-hamilton'), 'utf8');
   assert.equal((hamilton.match(/>Compare in history</g) || []).length, 2, 'History is offered at the top and beside the rating chart');
-  // the record against each teammate, as the Graph counts it (Verstappen against Pérez: 81–6 in qualifying, 75–7 in races)
+  // the record against each teammate, as the Graph counts it (Verstappen against Pérez: 81–6 in qualifying, 75–7 in races), each marked won or lost
   const verstappen = await readFile(fileAt('/drivers/max-verstappen'), 'utf8');
+  const perez = await readFile(fileAt('/drivers/sergio-perez'), 'utf8');
+  const record = (page, teammate, side, word, qualifying, races) =>
+    new RegExp(
+      `${teammate}</a><span class="versus-meta">.*?</th><td><span class="verdict ${side}">${word}</span><b>${qualifying}</b></td><td><span class="verdict ${side}">${word}</span><b>${races}</b>`,
+    ).test(page);
   assert.ok(
-    /Sergio Pérez<\/a><span class="versus-meta">[^<]*<\/span><span class="versus-record">Qualifying <b class="ahead">81–6<\/b> · Races <b class="ahead">75–7<\/b>/.test(
-      verstappen,
+    record(verstappen, 'Sergio Pérez', 'ahead', 'Won', '81–6', '75–7') && record(perez, 'Max Verstappen', 'behind', 'Lost', '6–81', '7–75'),
+    'a driver page says whether qualifying and races against each teammate were won or lost, with the count',
+  );
+  assert.ok(
+    verstappen.includes('Sergio Pérez</a><span class="versus-meta"><a href="/teams/red-bull">Red Bull</a> · '),
+    'the car named with a teammate leads to the page of that car',
+  );
+  // where a driver stands, in words: among all drivers as the Insights rank them, and on the current grid
+  for (const index of [0, 10]) {
+    const { name } = INSIGHTS_DATA.ratingExtremes.driverHigh[index];
+    const driver = [...ratings.drivers.values()].find((candidate) => candidate.name === name);
+    const rank = (await readFile(fileAt(driver.path), 'utf8')).match(
+      /<h2>Prime [^<]+ is the <span class="rank-place">(?:(\d+)(?:st|nd|rd|th) )?best driver in F1 history<\/span><\/h2>/,
+    );
+    assert.ok(rank && Number(rank[1] ?? 1) === index + 1, `${name} is ranked ${index + 1} as in the Insights`);
+  }
+  const [{ driver: first }] = ratings.current.drivers;
+  assert.ok(
+    (await readFile(fileAt(first.path), 'utf8')).includes(
+      `<h2>Currently, ${first.surname} is <span class="rank-place">1st on the grid</span></h2>`,
     ),
-    'a driver page gives the qualifying and race record against each teammate',
+    'a driver page gives the place on the current grid',
+  );
+  // the graph on a driver's page: the teammates and their teammates, and no one further
+  const teammatesOf = (id) => [...ratings.pairs.values()].filter(({ a, b }) => a === id || b === id).map(({ a, b }) => (a === id ? b : a));
+  const { id } = [...ratings.drivers.values()].find((driver) => driver.name === 'Lewis Hamilton');
+  const near = teammatesOf(id);
+  assert.equal(
+    (hamilton.match(/class="network-node /g) || []).length,
+    new Set([id, ...near, ...near.flatMap(teammatesOf)]).size,
+    'the graph of a driver reaches two teammates away and no further',
+  );
+  const graph = JSON.parse(hamilton.match(/<figure class="teammate-network">.*?<script type="application\/json">([^<]*)<\/script>/s)[1]);
+  assert.equal(
+    String(Math.round(graph.nodes[0].prime)),
+    hamilton.match(/class="rank-title rank-prime"><b class="rank-rating">(\d+)</)?.[1],
+    'the prime rating of a driver is the same in the graph as above the all-time ranking',
+  );
+  // at either setting the rating axis fits the drivers shown: the highest dot near the top of the drawing (540 tall), the lowest near its foot
+  for (const moment of ['current', 'prime']) {
+    const heights = [...neighbourhoodDrawing(graph, moment).matchAll(/ cy="([\d.]+)"/g)].map((match) => Number(match[1]));
+    assert.ok(Math.min(...heights) < 60 && Math.max(...heights) > 460, `the ${moment} ratings fill the height of the graph`);
+  }
+  assert.deepEqual(
+    [...hamilton.matchAll(/<h2 class="panel-title">([^<]*)<\/h2>/g)].map((match) => match[1]),
+    ['Rating History', 'Against every teammate', 'Teammate Graph'],
+    'the sections of a driver page are named without the driver',
+  );
+  assert.ok(
+    !/class="chart-span"|class="team-spans"|class="profile-subject"/.test(hamilton),
+    'the career chart has no shading and no list of teams, and no label stands over the name',
+  );
+  // a driver without a place in the all-time ranking is told why: too few starts, too few races after them, or a long break among those
+  for (const [path, reason] of [
+    ['/drivers/domenico-schiattarella', 'Schiattarella has 6 starts.'],
+    ['/drivers/wolfgang-von-trips', 'von Trips has 27 starts: only 8 races from the 20th on.'],
+    ['/drivers/jan-lammers', 'with no break of more than 400 days. Lammers never had such a run.'],
+  ])
+    assert.match(
+      await readFile(fileAt(path), 'utf8'),
+      new RegExp(`<p class="rank-reason">The ranking needs 20 Grand Prix starts, then 10 races in a row[^<]*${reason}</p>`),
+      `${path} says why it is not in the all-time ranking`,
+    );
+  // a car's page: its prime is its five best seasons by the all-time list of cars, drawn over its rating history and among every other car
+  const ferrari = await readFile(fileAt('/teams/ferrari'), 'utf8');
+  const { id: ferrariId } = [...ratings.teams.values()].find((team) => team.path === '/teams/ferrari');
+  const fiveBest = ratings.carSeasons
+    .map((season, index) => ({ ...season, rank: index + 1 }))
+    .filter((season) => season.constructorId === ferrariId)
+    .slice(0, 5);
+  assert.deepEqual(
+    [
+      ...ferrari.matchAll(
+        /<p>(?:<a href="\/seasons\/\d+">)?(\d{4})(?:<\/a>)?: <span class="rank-place">(?:(\d+)(?:st|nd|rd|th) )?best car<\/span> in F1 history<\/p>/g,
+      ),
+    ].map(([, year, place]) => [Number(year), Number(place ?? 1)]),
+    fiveBest.map((season) => [season.year, season.rank]),
+    'the page of a car names its five best seasons, the best first, with their places among every car of every season',
+  );
+  assert.deepEqual(
+    [...ferrari.matchAll(/class="chart-highlight-name prime"[^>]*>([^<]+)</g)].map((match) => match[1]),
+    yearSpans(fiveBest.map((season) => season.year)).map((span) => span.label),
+    'the best seasons of a car are named on its rating history',
+  );
+  const everyCar = ferrari.match(/<figure class="field-chart field-every-car">.*?<\/figure>/s)[0];
+  assert.equal(
+    (everyCar.match(/data-car-season=/g) || []).length,
+    ratings.carSeasons.length,
+    'a car that raced in every season is set against every car of every season',
+  );
+  const ownDots = [...everyCar.matchAll(/class="(field-own[^"]*)" cx="[^"]*" cy="([\d.]+)%"/g)].map(([, classes, height]) => ({
+    prime: classes.includes('prime'),
+    height: Number(height),
+  }));
+  assert.ok(
+    ownDots.filter((dot) => dot.prime).length === 5 &&
+      [...ownDots]
+        .sort((x, y) => x.height - y.height)
+        .slice(0, 5)
+        .every((dot) => dot.prime),
+    'the five best seasons are the five highest of the car among the others',
+  );
+  const inSeason = ratings.carSeasons.filter((season) => season.year === ratings.current.weekend.year);
+  const standing = ferrari.match(/Ferrari is the <span class="rank-place">(?:(\d+)(?:st|nd|rd|th) )?best of (\d+) cars<\/span>/);
+  assert.deepEqual(
+    [Number(standing?.[1] ?? 1), Number(standing?.[2])],
+    [inSeason.findIndex((season) => season.constructorId === ferrariId) + 1, inSeason.length],
+    'a car on the current grid says where it stands among the cars of the season, by the same measure',
+  );
+  assert.ok(
+    !ferrari.includes('<table') && /popovertarget="carDrivers".*id="carDrivers"[^>]*>.*<a href="\/drivers\//s.test(ferrari),
+    'the page of a car has no table, and its drivers behind one button',
+  );
+  const maki = await readFile(fileAt('/teams/maki'), 'utf8');
+  assert.ok(
+    maki.includes('This car’s fullest season, 1975, had 5 of 14.') && !maki.includes('field-chart'),
+    'a car with no counted season says why, and has no plot among the others',
   );
   const duel = await readFile(fileAt('/teammates/lewis-hamilton-vs-nico-rosberg'), 'utf8');
   assert.ok(duel.includes('>42–34</b>') && duel.includes('>44–29</b>'), 'a teammates page gives their qualifying and race record');
+  assert.ok(
+    ['won qualifying', 'won the races'].every((words) => duel.includes(`<span class="rank-place">Hamilton</span> ${words}</h2>`)),
+    'and says in words who won each',
+  );
   assert.ok(
     /<nav class="document-links[^"]*"[^>]*>.*<a href="\/drivers">drivers<\/a><a href="\/teams">cars<\/a>/.test(hamilton),
     'the menu leads to the drivers and the cars',
@@ -189,7 +321,7 @@ try {
     ),
     'the site map lists the head to head, the comparisons and the seasons',
   );
-  // the page of two drivers is their head to head: the answer first (who would finish ahead in the same car, at their best), worked out when the page
+  // the page of two drivers is their head to head: the answer first (who would finish ahead in the same car, at their prime), worked out when the page
   // is written, then the figures; its script has the page's data, and no page shows the trail of pages that led to it
   const answer = (html) =>
     html
@@ -204,25 +336,52 @@ try {
   assert.ok(
     answer(compared) &&
       answer(compared)[0] + answer(compared)[1] === 100 &&
-      compared.indexOf('data-chance') < compared.indexOf('Who is better'),
-    'a comparison opens with the head to head of the two, in the same car at their best',
+      compared.indexOf('data-chance') < compared.indexOf('Side by Side'),
+    'a comparison opens with the head to head of the two, in the same car at their prime',
   );
   const data = JSON.parse(compared.match(/<script type="application\/json" id="pairData">([^<]*)<\/script>/)[1]);
   assert.ok(
     data.drivers.length === 2 &&
-      ['best', 'latest'].every((moment) => data.forecasts[moment].same.p > 0 && data.forecasts[moment].own.p > 0) &&
+      ['prime', 'latest'].every((moment) => data.forecasts[moment].same.p > 0 && data.forecasts[moment].own.p > 0) &&
       data.forecasts.next.p > 0,
     'the page carries the forecasts it can switch between',
   );
   assert.ok(!/document-trail|aria-label="Breadcrumb"/.test(compared + hamilton), 'no page shows a trail of pages');
-  assert.equal(figure(compared, 'figure-first'), figure(hamilton, 'figure-peak'), 'a comparison gives the peak of the driver page');
-  assert.equal(figure(compared, 'figure-second'), figure(verstappen, 'figure-peak'), 'a comparison gives the peak of each driver page');
+  // one prime for a driver everywhere: over the all-time ranking on the page of the driver, on a comparison, and in the forecast of a comparison
+  const primes = [...compared.match(/<th scope="row">Prime rating<\/th>(.*?)<\/tr>/)[1].matchAll(/<b>(\d+)<\/b>/g)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(
+    primes,
+    [hamilton, verstappen].map((page) => page.match(/class="rank-title rank-prime"><b class="rank-rating">(\d+)</)?.[1]),
+    'a comparison gives the prime of each driver as the page of the driver does',
+  );
+  // (in the same car the car cancels: the gap the forecast is made from is the gap between the two primes)
+  assert.ok(
+    Math.abs(data.forecasts.prime.same.gap - (data.drivers[0].prime.rating - data.drivers[1].prime.rating)) < 0.051,
+    'the forecast of two primes is made from the two primes shown',
+  );
+  assert.equal((compared.match(/>Compare in history</g) || []).length, 1, 'a comparison offers History once');
+  assert.ok(compared.includes('<p class="rank-reason">Never teammates.</p>'), 'two who never shared a car are said not to have');
+  assert.deepEqual(
+    [...compared.matchAll(/class="network-node (centre|opposite)"/g)].map((match) => match[1]).sort(),
+    ['centre', 'opposite'],
+    'and the chains of teammates between them are drawn, from the one to the other',
+  );
+  assert.match(
+    await readFile(fileAt('/compare/alessandro-zanardi-vs-taki-inoue'), 'utf8'),
+    /<p class="rank-reason">The ranking needs 20 Grand Prix starts, then 10 races in a row\. Inoue has 18 starts\. Prime here is [^<]+<\/p>/,
+    'a comparison says why a driver has no all-time place, and what the prime shown is',
+  );
   assert.ok(
     hamilton.includes('<a href="/compare/lewis-hamilton-vs-max-verstappen">'),
     'a driver page leads to the comparisons of the driver',
   );
   const teammates = await readFile(fileAt('/teammates/lewis-hamilton-vs-nico-rosberg'), 'utf8');
-  assert.ok(answer(teammates) && /Teammates at Mercedes/.test(teammates), 'two teammates have the same page, with their record together');
+  assert.ok(
+    answer(teammates) && teammates.includes('Teammates at <a href="/teams/mercedes">Mercedes</a>'),
+    'two teammates have the same page, with their record together and the way to their car',
+  );
   const headToHead = await readFile(fileAt('/head-to-head'), 'utf8');
   assert.ok(
     /<form class="pair-pick" action="\/head-to-head" method="get">/.test(headToHead) &&
@@ -247,7 +406,6 @@ try {
       /<tbody><tr><td class="number place">1<\/td><th scope="row"><a href="[^"]+">[^<]+<\/a><\/th><td>.*?<\/td><td class="number rating">(\d+)</,
     ) ?? [];
   assert.equal(figure(season, 'figure-second'), leader, 'the best driver of a season heads its table');
-  assert.ok(hamilton.includes('<th scope="row"><a href="/seasons/2021">2021</a></th>'), 'a driver page leads to the seasons of the driver');
 } finally {
   await rm(DIST, { recursive: true, force: true });
 }

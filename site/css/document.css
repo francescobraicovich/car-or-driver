@@ -170,26 +170,14 @@
 .profile-figures.compact .figure-value {
   font-size: clamp(32px, 6vw, 42px);
 }
-.figure-value b,
-.versus-record b {
+.figure-value b {
   font-weight: inherit;
 }
-.figure-value .ahead,
-.versus-record .ahead {
+.figure-value .ahead {
   color: var(--ahead);
 }
-.figure-value .behind,
-.versus-record .behind {
+.figure-value .behind {
   color: var(--behind);
-}
-.versus-record {
-  display: block;
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 500;
-}
-.versus-record b {
-  font-weight: 800;
 }
 .figure-peak .figure-value {
   color: var(--car);
@@ -291,13 +279,6 @@
 }
 .versus-gap.behind {
   color: var(--behind);
-}
-.versus-link {
-  font-family: var(--display);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-align: right;
-  text-transform: uppercase;
 }
 .driver-list,
 .question-list {
@@ -556,10 +537,6 @@
     grid-column: 2;
     grid-row: 1;
   }
-  .versus-link {
-    grid-column: 2;
-    grid-row: 2;
-  }
 }
 
 /* a long list behind a search field (search-list.js): with the script, only what matches what is typed shows */
@@ -681,12 +658,14 @@
   gap: 10px 18px;
   margin: 16px 0 6px;
 }
-.head-to-head-modes {
+.head-to-head-modes,
+.network-moments {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-.head-to-head-modes button {
+.head-to-head-modes button,
+.network-moments button {
   padding: 7px 12px;
   border: 1px solid var(--rule);
   border-radius: 4px;
@@ -697,7 +676,8 @@
   text-transform: uppercase;
   cursor: pointer;
 }
-.head-to-head-modes button[aria-pressed='true'] {
+.head-to-head-modes button[aria-pressed='true'],
+.network-moments button[aria-pressed='true'] {
   border-color: var(--ink);
   background: var(--ink);
   color: #fff;
@@ -705,17 +685,6 @@
 .head-to-head-modes button:disabled {
   opacity: 0.4;
   cursor: default;
-}
-.head-to-head-conditions,
-.head-to-head-details {
-  margin-top: 10px;
-}
-.head-to-head-conditions summary,
-.head-to-head-details summary {
-  font: 10.5px var(--display);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
 }
 .head-to-head-condition-fields {
   display: flex;

@@ -93,8 +93,9 @@ const NAVIGATION = [
  * @param {string} page.head            the tags from headTags
  * @param {string} page.content         the panels of the page (the first holds its <h1>)
  * @param {string[]} [page.scripts]     modules the page runs (a finding draws its chart)
+ * @param {'driver'|'team'|'pair'} [page.layout] a dashboard instead of panels one under another (site/css/dashboard.css)
  */
-export function documentPage({ head, content, scripts = [] }) {
+export function documentPage({ head, content, scripts = [], layout = null }) {
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -107,15 +108,16 @@ export function documentPage({ head, content, scripts = [] }) {
     <link rel="stylesheet" href="/css/styles.css" />
     <link rel="stylesheet" href="/css/stage.css" />
     <link rel="stylesheet" href="/css/document.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
     ${['/js/document-page.js', ...scripts].map((src) => `<script type="module" src="${src}"></script>`).join('\n    ')}
   </head>
-  <body class="document-page">
+  <body class="document-page${layout ? ' dashboard-page' : ''}">
     <header class="document-head site-head" id="siteHead" data-brand="folded">
       <a class="site-brand" href="/" aria-label="${SITE_NAME}: the front page"><img class="site-brand-tyre" src="/assets/icons/tyre-96.webp" alt="" width="34" height="34" /><span class="site-brand-name" aria-hidden="true"><span><b class="brand-car">Car</b> or <b class="brand-driver">Driver</b></span></span></a>
       <button type="button" class="site-menu-button" aria-expanded="false" aria-controls="siteLinks" aria-label="Sections"><i></i><i></i><i></i></button>
       <nav class="document-links site-links" id="siteLinks" aria-label="Main navigation">${NAVIGATION.map(([name, path]) => `<a href="${path}">${name}</a>`).join('')}</nav>
     </header>
-    <main class="document" id="content">
+    <main class="document${layout ? ` dashboard dashboard-${layout}` : ''}" id="content">
 ${content.replace(/<table class="document-table">[\s\S]*?<\/table>/g, (table) => `<div class="document-table-scroll">${table}</div>`)}
     </main>
     <footer class="document-foot">

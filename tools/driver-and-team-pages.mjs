@@ -13,9 +13,19 @@ import { INSIGHT_PAGES } from '../site/js/insight-page-metadata.js';
 import { comparisonPath, seasonPath, TEAMMATE_PAGE_MINIMUM_RACES, teammatePath } from '../site/js/page-addresses.js';
 import { comparedPairs, questionPool } from '../site/js/question-pool.js';
 import { INSIGHTS_DATA } from '../site/js/insights-data.js';
-import { carSeasons } from '../site/js/car-seasons.js';
+import { carSeasons, MINIMUM_RACES } from '../site/js/car-seasons.js';
 import { addressName, breadcrumbData, documentPage, escapeHtml, headTags } from './page-template.mjs';
-import { ratingChart } from '../site/js/rating-chart.js';
+import { CHART, chartScale, chartYears, ratingChart } from '../site/js/rating-chart.js';
+import { fieldChart, placeChart, yearSpans } from './car-season-charts.mjs';
+import { dashboardRegion } from '../site/js/dashboard-region.js';
+import { sustainedPeak, LONGEST_BREAK_DAYS, SUSTAINED_RACES } from '../site/js/sustained-peak.js';
+import {
+  chainData,
+  neighbourhoodData,
+  neighbourhoodFigure,
+  teammateChains,
+  teammateLinks,
+} from '../site/js/teammate-neighbourhood-chart.js';
 import { FIRST_YEAR, isExcludedRace, separateEntries } from '../packages/core/src/weekends.js';
 import { withHistoricalEntries } from '../packages/core/src/historical-entries.js';
 import { parseQualTime } from '../packages/core/src/qualifying.js';
@@ -218,6 +228,12 @@ export async function readRatings(root) {
     driver.first = driver.rows[0].year;
     driver.last = driver.latest.year;
   }
+  // the all-time ranking of the Insights (/insights/best-f1-driver-of-all-time): the best run of races, counted after the same starts
+  [...drivers.values()]
+    .map((driver) => ({ driver, run: sustainedPeak(driver.rows.filter((row) => row.starts >= DRIVER_PEAK_MINIMUM_STARTS)) }))
+    .filter(({ run }) => run)
+    .sort((x, y) => y.run.rating - x.run.rating)
+    .forEach(({ driver, run }, index) => (driver.prime = { ...run, rank: index + 1 }));
   for (const team of teams.values()) {
     team.peak = best(team.rows, (x, y) => y.rating - x.rating);
     team.lowest = best(team.rows, (x, y) => x.rating - y.rating);
@@ -317,6 +333,7 @@ function best(rows, order) {
 const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 const dayOf = (row) => DAY.format(new Date(`${row.date}T00:00:00Z`));
 const shortGrandPrix = (name) => name.replace(/ Grand Prix$/, ' GP');
+const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 const ordinal = (n) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 const link = (entity) => `<a href="${entity.path}">${escapeHtml(entity.name)}</a>`;
 /** A year, linked to the page of its season when the season is over. */
@@ -326,9 +343,9 @@ const seasonLink = (ratings, year) => {
 };
 const insightPath = (id) => `/insights/${INSIGHT_PAGES[id].slug}`;
 
-/** The name of a page as the site writes names: what it is, a small first line and a large second (the card of a row in the ratings). */
+/** The name of a page as the site writes names: what it is (if said), a small first line and a large second (the card of a row in the ratings). */
 const nameHeading = (subject, first, second) =>
-  `<h1 class="profile-name"><span class="profile-subject">${subject}</span>${first ? `<span class="profile-first">${escapeHtml(first)}</span>` : ''}<span class="profile-surname">${second}</span></h1>`;
+  `<h1 class="profile-name">${subject ? `<span class="profile-subject">${subject}</span>` : ''}${first ? `<span class="profile-first">${escapeHtml(first)}</span>` : ''}<span class="profile-surname">${second}</span></h1>`;
 
 /** The two figures of a profile: where the driver or car is now, and the peak in red, with its date. */
 const figures = (items) =>
@@ -359,12 +376,13 @@ export function currentTable(ratings, kind) {
   return `<table class="document-table"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 
-const page = ({ base, path, title, description, trail, content, data = [], type, listed = true, index = true }) => ({
+const page = ({ base, path, title, description, trail, content, data = [], type, listed = true, index = true, layout }) => ({
   path,
   listed,
   html: documentPage({
     head: headTags({ base, path, title, description, type, data: [breadcrumbData(base, trail), ...data], index }),
     content,
+    layout,
   }),
 });
 
@@ -379,7 +397,7 @@ function teammatesOf(ratings, driver) {
         other,
         qualifying: [pair.record[driver.id].qualifying, pair.record[other.id].qualifying],
         races: [pair.record[driver.id].races, pair.record[other.id].races],
-        teams: [...new Set(pair.races.map((race) => race.team))],
+        teams: [...new Set(pair.races.map((race) => ratings.teams.get(race.teamId)))],
         years: yearSpan(pair.races[0].year, pair.races.at(-1).year),
         gap: mean(pair.races.map((race) => race[own] - race[own === 'a' ? 'b' : 'a'])),
         last: pair.races.at(-1).date,
@@ -390,107 +408,192 @@ function teammatesOf(ratings, driver) {
 
 const GAP_SCALE = 60; // rating points that fill half of a gap bar
 
-/** Wins against a teammate, as "12–3", green when ahead and pink when behind. */
-const score = ([won, lost]) => `<b class="${won > lost ? 'ahead' : won < lost ? 'behind' : 'level'}">${won}–${lost}</b>`;
-/** A driver's qualifying and race record against a teammate, for a line of the list. */
-const recordLine = (qualifying, races) => `<span class="versus-record">Qualifying ${score(qualifying)} · Races ${score(races)}</span>`;
+const sideOfGap = (gap) => (gap > 0.5 ? 'ahead' : gap < -0.5 ? 'behind' : 'level');
 
-/** A list of teammates (or of the drivers of a car): who, where and when, and the gap as a bar either side of level. */
+/** Who was ahead more often, qualifying or racing against a teammate: "Won", "Lost" or "Level", with the count ("12–3"). */
+function verdict([won, lost]) {
+  if (won + lost === 0) return '<span class="verdict-none">—</span>';
+  const [side, word] = won > lost ? ['ahead', 'Won'] : won < lost ? ['behind', 'Lost'] : ['level', 'Level'];
+  return `<span class="verdict ${side}">${word}</span><b>${won}–${lost}</b>`;
+}
+
+/** Every teammate of a driver: qualifying and races each won or lost, and the gap between the ratings; all teammates together first. */
+function teammateTable(mates) {
+  const total = (kind) => mates.reduce(([won, lost], mate) => [won + mate[kind][0], lost + mate[kind][1]], [0, 0]);
+  const together =
+    mates.length > 1
+      ? `<tr class="teammate-total"><th scope="row">All teammates</th><td>${verdict(total('qualifying'))}</td><td>${verdict(total('races'))}</td><td></td></tr>`
+      : '';
+  const rows = mates.map(({ other, teams, years, pair, qualifying, races, gap }) => {
+    const compare = pair.races.length >= TEAMMATE_PAGE_MINIMUM_RACES ? ` · <a href="${pair.path}">Compare</a>` : '';
+    return `<tr><th scope="row">${link(other)}<span class="versus-meta">${listOf(teams.map(link))} · ${years} · ${plural(pair.races.length, 'race')}${compare}</span></th><td>${verdict(qualifying)}</td><td>${verdict(races)}</td><td class="number versus-gap ${sideOfGap(gap)}">${signed(gap)}</td></tr>`;
+  });
+  return `<table class="document-table teammate-table"><thead><tr><th scope="col">Teammate</th><th scope="col">Qualifying</th><th scope="col">Races</th><th scope="col" class="number">Rating gap</th></tr></thead><tbody>${together}${rows.join('')}</tbody></table>`;
+}
+
+/** A list of pairs of teammates: who, where and when, and the gap as a bar either side of level. */
 const versusList = (rows) =>
   `<ol class="versus-list">${rows
-    .map(({ name, meta, gap, compare, record }) => {
-      const side = gap > 0.5 ? 'ahead' : gap < -0.5 ? 'behind' : 'level';
-      return `<li class="versus-row"><span class="versus-who">${name}<span class="versus-meta">${meta}</span>${record ?? ''}</span><span class="versus-bar" aria-hidden="true"><i class="${side}" style="width:${((Math.min(Math.abs(gap), GAP_SCALE) / GAP_SCALE) * 50).toFixed(1)}%"></i></span><span class="versus-gap ${side}">${signed(gap)}</span>${compare ? `<a class="versus-link" href="${compare}">Compare</a>` : '<span></span>'}</li>`;
+    .map(({ name, meta, gap }) => {
+      const side = sideOfGap(gap);
+      return `<li class="versus-row"><span class="versus-who">${name}<span class="versus-meta">${meta}</span></span><span class="versus-bar" aria-hidden="true"><i class="${side}" style="width:${((Math.min(Math.abs(gap), GAP_SCALE) / GAP_SCALE) * 50).toFixed(1)}%"></i></span><span class="versus-gap ${side}">${signed(gap)}</span><span></span></li>`;
     })
     .join('')}</ol>`;
+
+/** The teammates of every driver, by the driver's id. */
+function teammatesById(ratings) {
+  if (!ratings.teammatesById) {
+    ratings.teammatesById = new Map();
+    for (const { a, b } of ratings.pairs.values())
+      for (const [own, other] of [
+        [a, b],
+        [b, a],
+      ]) {
+        if (!ratings.teammatesById.has(own)) ratings.teammatesById.set(own, []);
+        ratings.teammatesById.get(own).push(ratings.drivers.get(other));
+      }
+  }
+  return ratings.teammatesById;
+}
+
+/**
+ * The prime of a driver, the one definition every page uses: the races the all-time ranking takes (the best run of races in a row, after the starts
+ * it asks for); for a driver outside the ranking, the best run of as many races, or else every race.
+ * @returns {{rating: number, from: string, to: string, races: number}} the average rating, and the first and last date it is taken over
+ */
+export function primeRun(driver) {
+  const run = driver.prime ?? sustainedPeak(driver.rows);
+  if (run) return { rating: run.rating, from: run.first.date, to: run.last.date, races: SUSTAINED_RACES };
+  const { rows } = driver;
+  return { rating: mean(rows.map((row) => row.rating)), from: rows[0].date, to: rows.at(-1).date, races: rows.length };
+}
+
+/** A rating, large, and under it where it puts the driver, in words, with the reason where there is no place and the link to the ranking. */
+const rankTitle = (kind, rating, title, ranking = '', reason = '') =>
+  `<div class="rank-title rank-${kind}">${rating === null ? '' : `<b class="rank-rating">${rating}</b>`}<h2>${title}</h2>${reason ? `<p class="rank-reason">${reason}</p>` : ''}${ranking ? `<p>${ranking}</p>` : ''}</div>`;
+/** The words of a rank sentence that take the colour of its rating. */
+const rankPlace = (words) => `<span class="rank-place">${words}</span>`;
+
+/** Why a driver has no place in the all-time ranking: the part of its rule (see readRatings, driver.prime) that the career falls short of. */
+function unrankedReason(driver) {
+  const rule = `The ranking needs ${DRIVER_PEAK_MINIMUM_STARTS} Grand Prix starts, then ${SUSTAINED_RACES} races in a row`;
+  const surname = escapeHtml(driver.surname);
+  const { starts } = driver.latest;
+  if (starts < DRIVER_PEAK_MINIMUM_STARTS) return `${rule}. ${surname} has ${starts || 'no'} start${starts === 1 ? '' : 's'}.`;
+  const counted = driver.rows.filter((row) => row.starts >= DRIVER_PEAK_MINIMUM_STARTS).length;
+  if (counted < SUSTAINED_RACES)
+    return `${rule}. ${surname} has ${starts} starts: only ${counted} race${counted === 1 ? '' : 's'} from the ${ordinal(DRIVER_PEAK_MINIMUM_STARTS)} on.`;
+  return `${rule} with no break of more than ${LONGEST_BREAK_DAYS} days. ${surname} never had such a run.`;
+}
+
+/** Where a driver stands, as [among every driver at their best, on the current grid (or when the career ended)]. */
+function rankTitles(ratings, driver) {
+  const surname = escapeHtml(driver.surname);
+  const { prime } = driver;
+  const allTimeLink = `<a href="${insightPath('driver-peak-ratings')}">All-time ranking</a>`;
+  const allTime = prime
+    ? rankTitle(
+        'prime',
+        rounded(prime.rating),
+        `Prime ${surname} is the ${rankPlace(`${prime.rank === 1 ? '' : `${ordinal(prime.rank)} `}best driver in F1 history`)}`,
+        allTimeLink,
+      )
+    : rankTitle('prime', null, `${surname} is not in the all-time ranking`, allTimeLink, unrankedReason(driver));
+  const place = ratings.current.drivers.findIndex((row) => row.driver === driver);
+  const now =
+    place >= 0
+      ? rankTitle(
+          'current',
+          rounded(driver.latest.rating),
+          `Currently, ${surname} is ${rankPlace(`${ordinal(place + 1)} on the grid`)}`,
+          '<a href="/ratings">Current ratings</a>',
+        )
+      : rankTitle('current', rounded(driver.latest.rating), `${surname} last raced in ${driver.last}`);
+  return [allTime, now];
+}
+
+/**
+ * The ways to the head to head: a link to the latest teammate's, or, for a driver with comparisons of their own, a button that opens the list of
+ * them. The list takes no room until it is opened, and its links are in the page for search engines.
+ */
+function headToHeadChoices(ratings, driver, latestMate) {
+  const href = latestMate ? pairAddress(pairPagesByKey(ratings), driver.id, latestMate.id).replace(/&/g, '&amp;') : '/head-to-head';
+  const compared = ratings.comparisons.filter((comparison) => comparison.drivers.includes(driver));
+  if (!compared.length)
+    return {
+      control: `<a class="document-button primary" href="${href}">${latestMate ? `Head to head with ${escapeHtml(latestMate.surname)}` : 'Head to head'}</a>`,
+      list: '',
+    };
+  const entries = [
+    ...(latestMate
+      ? [`<li><a href="${href}">${escapeHtml(latestMate.name)}</a> <span class="versus-meta">latest teammate</span></li>`]
+      : []),
+    ...compared.map(({ path, drivers }) => `<li><a href="${path}">${escapeHtml(drivers.find((other) => other !== driver).name)}</a></li>`),
+  ];
+  return {
+    control: '<button type="button" class="document-button primary" popovertarget="headToHeadChoices">Head to head with…</button>',
+    list: `<div popover id="headToHeadChoices" class="comparison-menu"><p class="panel-title">Head to head with</p><ul class="driver-list">${entries.join('')}</ul><p><a href="/head-to-head">Any other two drivers</a></p></div>`,
+  };
+}
 
 // ── the pages ───────────────────────────────────────────────────────────
 
 function driverPage(ratings, driver, base) {
-  const seasons = new Map();
-  for (const row of driver.rows) {
-    if (!seasons.has(row.year)) seasons.set(row.year, []);
-    seasons.get(row.year).push(row);
-  }
   const mates = teammatesOf(ratings, driver);
   const rank = ratings.current.drivers.findIndex((row) => row.driver === driver);
-  const team = ratings.teams.get(driver.latest.teamId);
   const surname = escapeHtml(driver.surname);
   const latestMate = mates[0]?.other;
-  const total = (kind) => mates.reduce(([won, lost], mate) => [won + mate[kind][0], lost + mate[kind][1]], [0, 0]);
-  const compared = ratings.comparisons.filter((comparison) => comparison.drivers.includes(driver));
   const historyHref = `/history?v=1&amp;h=driver&amp;drivers=${[driver.id, latestMate?.id].filter(Boolean).join('%2C')}&amp;from=${driver.first}&amp;to=${driver.last}`;
-  const content = [
-    `      <section class="document-panel profile">
-        ${nameHeading('F1 driver rating', driver.forename, surname)}
-        <p class="profile-meta">${link(team)} · ${yearSpan(driver.first, driver.last)} · the driver, with the car taken out</p>
-        ${figures([
-          rank >= 0
-            ? {
-                label: 'Current rating',
-                value: rounded(driver.latest.rating),
-                note: `${ordinal(rank + 1)} of ${ratings.current.drivers.length} on the grid`,
-              }
-            : { label: 'Final rating', value: rounded(driver.latest.rating), note: `Last raced in ${driver.last}` },
-          driver.peak
-            ? {
-                label: 'Peak rating',
-                value: rounded(driver.peak.rating),
-                note: `${dayOf(driver.peak)} · ${escapeHtml(shortGrandPrix(driver.peak.grandPrix))}`,
-                peak: true,
-              }
-            : { label: 'Peak rating', value: '—', note: `Counted after ${DRIVER_PEAK_MINIMUM_STARTS} Grand Prix starts`, peak: true },
-        ])}
-        ${buttons([
-          [
-            latestMate ? `Head to head with ${escapeHtml(latestMate.surname)}` : 'Head to head',
-            latestMate ? pairAddress(pairPagesByKey(ratings), driver.id, latestMate.id).replace(/&/g, '&amp;') : '/head-to-head',
-          ],
-          ['Compare in history', historyHref],
-        ])}
-      </section>`,
-    mates.length
-      ? panel(
-          `${surname} against every teammate`,
-          `${figures([
-            { label: 'Qualifying against teammates', value: score(total('qualifying')), note: 'Qualified ahead – behind' },
-            { label: 'Races against teammates', value: score(total('races')), note: 'Finished ahead – behind' },
-          ]).replace('profile-figures', 'profile-figures compact')}${versusList(
-            mates.map((mate) => ({
-              name: link(mate.other),
-              meta: `${escapeHtml(listOf(mate.teams))} · ${mate.years} · ${mate.pair.races.length} ${mate.pair.races.length === 1 ? 'race' : 'races'}`,
-              record: recordLine(mate.qualifying, mate.races),
-              gap: mate.gap,
-              compare: mate.pair.races.length >= TEAMMATE_PAGE_MINIMUM_RACES ? mate.pair.path : null,
-            })),
-          )}`,
-          `Teammates share the car, so beating a teammate is the cleanest measure of a driver. Qualifying counts who qualified ahead; races, who finished ahead (or, when that cannot be compared, who was faster on matched laps). The bar is ${surname}’s average rating minus the teammate’s, in their races together.`,
-        )
-      : '',
-    compared.length
-      ? panel(
-          `${surname} compared with other drivers`,
-          `<ul class="driver-list">${compared.map((comparison) => `<li><a href="${comparison.path}">${escapeHtml(comparison.drivers[0].name)} vs ${escapeHtml(comparison.drivers[1].name)}</a></li>`).join('')}</ul>`,
-        )
-      : '',
-    panel(
-      `${surname}’s rating, race by race`,
-      `${ratingChart([{ label: driver.name, rows: driver.rows }], `${driver.name}'s driver rating after each Grand Prix`, 'driver')}${buttons([['Compare in history', historyHref]])}`,
-    ),
-    panel(
-      'Season by season',
-      `<table class="document-table"><thead><tr><th scope="col">Season</th><th scope="col">Team</th><th scope="col" class="number">Rating</th></tr></thead><tbody>${[
-        ...seasons,
-      ]
-        .reverse()
-        .map(
-          ([year, rows]) =>
-            `<tr><th scope="row">${seasonLink(ratings, year)}</th><td>${listOf([...new Set(rows.map((row) => row.teamId))].map((id) => link(ratings.teams.get(id))))}</td><td class="number rating">${rounded(mean(rows.map((row) => row.rating)))}</td></tr>`,
-        )
-        .join('')}</tbody></table>`,
-      'The average rating over the season.',
-    ),
-  ].join('\n');
+  const chart = dashboardRegion(
+    'region-chart',
+    'Rating History',
+    ratingChart([{ label: driver.name, rows: driver.rows }], `${driver.name}'s driver rating after each Grand Prix`, 'driver', [], {
+      height: 210,
+    }),
+    {
+      link: `<a href="${historyHref}">Compare in history</a>`,
+      explanation: 'The driver rating after each Grand Prix. The dashed line at 1000 is the level of the leading field.',
+    },
+  );
+  const teammates = mates.length
+    ? dashboardRegion('region-teammates', 'Against every teammate', teammateTable(mates), {
+        explanation: `Teammates share the car, so beating a teammate is the cleanest measure of a driver. Qualifying counts who qualified ahead; races, who finished ahead (or, when that cannot be compared, who was faster on matched laps). Won or lost goes to whoever was ahead more often. The rating gap is ${surname}’s average rating minus the teammate’s, in their races together.`,
+      })
+    : '';
+  let network = '';
+  if (mates.length) {
+    const neighbourhood = neighbourhoodData({
+      driver,
+      teammates: mates.map((mate) => ({ other: mate.other, gap: mate.gap, races: mate.pair.races.length })),
+      teammatesOf: (person) => teammatesById(ratings).get(person.id),
+      primeOf: (person) => primeRun(person).rating,
+    });
+    network = dashboardRegion('region-network', 'Teammate Graph', neighbourhoodFigure(neighbourhood), {
+      explanation: `${surname}’s teammates and their teammates, and no one further. Across: the average year raced. Up: the rating. Current is the latest rating, or the final one of a driver who has stopped; prime is the best ${SUSTAINED_RACES} races in a row (a driver who never raced that many in a row is placed at the average of all their races).`,
+      link: driver.rows.some((row) => row.year >= FIRST_YEAR) ? `<a href="/graph?v=1&amp;driver=${driver.id}">Open in the Graph</a>` : '',
+    });
+  }
+  const headToHead = headToHeadChoices(ratings, driver, latestMate);
+  const [allTime, now] = rankTitles(ratings, driver);
+  // two halves, so that the line between the two ranks stands over the line between the two columns below
+  const content = `      <div class="dashboard-sheet">
+      <section class="document-panel profile profile-summary">
+        <div class="summary-half">
+          <div class="profile-identity">
+            ${nameHeading('', driver.forename, surname)}
+          </div>
+          ${allTime}
+        </div>
+        <div class="summary-half">
+          ${now}
+          <div class="profile-actions">${headToHead.control}<a class="document-button" href="${historyHref}">Compare in history</a></div>
+        </div>${headToHead.list}
+      </section>
+      <div class="dashboard-body">
+        <div class="dashboard-column">${chart}${teammates}</div>
+        ${network}
+      </div>
+      </div>`;
   return page({
     ...driverListing(ratings.listing, driver, rank >= 0, content),
     base,
@@ -502,6 +605,7 @@ function driverPage(ratings, driver, base) {
       [driver.name, driver.path],
     ],
     content,
+    layout: 'driver',
     type: 'profile',
     data: [
       {
@@ -515,12 +619,147 @@ function driverPage(ratings, driver, base) {
   });
 }
 
-function teamPage(ratings, team, base) {
-  const seasons = new Map();
-  for (const row of team.rows) {
-    if (!seasons.has(row.year)) seasons.set(row.year, []);
-    seasons.get(row.year).push(row);
+// ── the page of a car ───────────────────────────────────────────────────
+
+const PRIME_SEASONS = 5; // the prime of a car: so many of its best seasons
+const PRIME_TITLES = ['Best Season', 'Two Best Seasons', 'Three Best Seasons', 'Four Best Seasons', 'Five Best Seasons'];
+const FIELD_SEASONS = 10; // the comparison with every car is drawn over so many seasons at least
+
+/**
+ * Every counted car-season (site/js/car-seasons.js), the best first, each with its place among all of them (`rank`), its place among those of its
+ * season (`place`, of `cars`); and the same by the team's id.
+ */
+function carStandings(ratings) {
+  if (!ratings.carStandings) {
+    const counted = new Map(); // by year
+    const all = ratings.carSeasons.map((season, index) => {
+      counted.set(season.year, (counted.get(season.year) ?? 0) + 1);
+      return { ...season, rank: index + 1, place: counted.get(season.year) };
+    });
+    for (const season of all) season.cars = counted.get(season.year);
+    ratings.carStandings = { all, byTeam: Map.groupBy(all, (season) => season.constructorId) };
   }
+  return ratings.carStandings;
+}
+
+const bestOf = (place, words) => `${place === 1 ? '' : `${ordinal(place)} `}best ${words}`;
+const chanceOf = (chance) => (chance < 1 ? '&lt;1%' : `${Math.round(chance)}%`);
+
+/** Where the car stands in the season being run, or stood in its latest counted one: the chance, large, and its place among that season's cars. */
+function carStandingNow(ratings, team, seasons, onGrid) {
+  const name = escapeHtml(team.name);
+  if (!seasons.length) return rankTitle('current', null, onGrid ? `${name} is on the current grid` : `${name} last raced in ${team.last}`);
+  const latest = best(seasons, (x, y) => y.year - x.year);
+  const { year } = ratings.current.weekend;
+  const percent = chanceOf(latest.chance);
+  const standing = rankPlace(latest.place === latest.cars ? `last of ${latest.cars} cars` : bestOf(latest.place, `of ${latest.cars} cars`));
+  if (onGrid && latest.year === year)
+    return rankTitle('current', percent, `In ${year}, ${name} is the ${standing}`, '<a href="/ratings">Current ratings</a>');
+  const final = !onGrid && latest.year === team.last;
+  const reason = onGrid
+    ? `The ${year} season counts from its ${ordinal(MINIMUM_RACES)} rated Grand Prix.`
+    : final
+      ? ''
+      : `${name} last raced in ${team.last}.`;
+  return rankTitle('current', percent, `In ${latest.year}${final ? ', its last season' : ''}, ${name} was the ${standing}`, '', reason);
+}
+
+/** Why a car has no counted season: what its fullest season falls short of (site/js/car-seasons.js). */
+function uncountedReason(ratings, team) {
+  const byYear = (rows) => rows.reduce((count, row) => count.set(row.year, (count.get(row.year) ?? 0) + 1), new Map());
+  const held = byYear(ratings.models.historical.snaps);
+  const [year, raced] = [...byYear(team.rows)].sort(([x, m], [y, n]) => n / held.get(y) - m / held.get(x))[0];
+  return `The ranking counts a season of ${MINIMUM_RACES} rated Grands Prix or more, and a car that raced half of them. This car’s fullest season, ${year}, had ${raced} of ${held.get(year)}.`;
+}
+
+/** The prime of a car: its best seasons by the all-time list of cars, each with its chance and its place in that list. */
+function carPrime(ratings, team, prime) {
+  const items = prime.map(
+    (season) =>
+      `<li><b class="rank-rating">${chanceOf(season.chance)}</b><p>${seasonLink(ratings, season.year)}: ${rankPlace(bestOf(season.rank, 'car'))} in F1 history</p></li>`,
+  );
+  return dashboardRegion(
+    'region-prime rank-prime',
+    prime.length ? `Prime: ${PRIME_TITLES[prime.length - 1]}` : 'Not in the all-time ranking',
+    prime.length ? `<ol class="prime-seasons">${items.join('')}</ol>` : `<p class="rank-reason">${uncountedReason(ratings, team)}</p>`,
+    {
+      note: prime.length ? 'Average chance of finishing ahead of one of the five best other cars, with equal drivers.' : '',
+      link: `<a href="${insightPath('car-peak-ratings')}">All-time ranking</a>`,
+      explanation: `With equal drivers, the car is set against each of the five highest-rated other cars, one at a time. Its chances of finishing ahead are averaged over those five cars and over the Grands Prix of a season. The result is then adjusted by the leading cars of the years around it, so that eras compare: a score in percent, not a literal chance. A season counts from ${MINIMUM_RACES} rated Grands Prix, and a car from half of those of its season. The place is among every counted car of every season.`,
+    },
+  );
+}
+
+/** The rating of the car after each Grand Prix, with its best seasons and the current one drawn over the line. */
+function carHistory(team, prime, current) {
+  const years = new Set(prime.map((season) => season.year));
+  const highlights = [
+    ...yearSpans(years).map((span) => ({ ...span, tone: 'prime' })),
+    ...(current && !years.has(current) ? [{ first: current, last: current, label: `${current}`, tone: 'current' }] : []),
+  ];
+  return dashboardRegion(
+    'region-chart',
+    'Rating History',
+    ratingChart([{ label: team.name, rows: team.rows }], `The ${team.name} car rating after each Grand Prix`, 'car', [], {
+      height: 196,
+      highlights,
+    }),
+    {
+      explanation:
+        'The car rating after each Grand Prix, with the drivers taken out. The dashed line at 1000 is the level of the leading field. In red, the best seasons; in blue, the season being run.',
+    },
+  );
+}
+
+/** The place of the car in each of its counted seasons, under the years of the chart of its rating. */
+function carPlaces(ratings, team, own, prime, current) {
+  const scale = chartScale([{ rows: team.rows }]);
+  const width = CHART.width - CHART.left - CHART.right;
+  const at = (date) => Math.min(100, Math.max(0, ((scale.x(date) - CHART.left) / width) * 100));
+  // a season stands at the middle of its races, as on the line of the rating
+  const across = (year) => {
+    const rows = team.rows.filter((row) => row.year === year);
+    return mean(rows.map((row) => at(row.date)));
+  };
+  return dashboardRegion(
+    'region-places',
+    'Place Each Season',
+    placeChart({
+      name: team.name,
+      own,
+      prime,
+      current,
+      across,
+      years: chartYears(scale).map(({ year, date }) => ({ year, at: at(date) })),
+    }),
+    {
+      explanation:
+        'Where the car stood among the cars of each season, by the measure of its best seasons; the grey line reaches down to the last place of that season. A season the car raced too little of to count is left out.',
+    },
+  );
+}
+
+/** Every car of the seasons of this one, and of enough seasons around a short life to compare with. */
+function carField(ratings, team, own, prime, current) {
+  const { all } = carStandings(ratings);
+  const every = all.map((season) => season.year);
+  const [earliest, latest] = [Math.min(...every), Math.max(...every)];
+  let first = Math.min(...own.map((season) => season.year));
+  let last = Math.max(...own.map((season) => season.year));
+  const short = FIELD_SEASONS - (last - first + 1);
+  if (short > 0) {
+    first = Math.max(earliest, first - Math.floor(short / 2));
+    last = Math.min(latest, first + FIELD_SEASONS - 1);
+    first = Math.max(earliest, last - FIELD_SEASONS + 1);
+  }
+  const others = all.filter((season) => season.year >= first && season.year <= last && season.constructorId !== team.id);
+  return dashboardRegion('region-field', 'Against Every Car', fieldChart({ name: team.name, first, last, others, own, prime, current }), {
+    explanation:
+      'Each dot is a car in one season, by its average chance of finishing ahead of one of the five best other cars, with equal drivers, adjusted for era. The higher, the further ahead of its time.',
+  });
+}
+
+function teamPage(ratings, team, base) {
   const drivers = new Map(); // the drivers of the car, with their seasons in it
   for (const driver of ratings.drivers.values())
     for (const row of driver.rows)
@@ -534,53 +773,38 @@ function teamPage(ratings, team, base) {
     .sort(([, x], [, y]) => (x.at(-1).date < y.at(-1).date ? 1 : -1))
     .map(([driver, rows]) => `<li>${link(driver)} <span class="versus-meta">${yearSpan(rows[0].year, rows.at(-1).year)}</span></li>`)
     .join('');
-  const content = [
-    `      <section class="document-panel profile">
-        ${nameHeading('F1 car rating', '', name)}
-        <p class="profile-meta">${yearSpan(team.first, team.last)} · the car, with the drivers taken out</p>
-        ${figures([
-          rank >= 0
-            ? {
-                label: 'Current rating',
-                value: rounded(team.latest.rating),
-                note: `${ordinal(rank + 1)} of ${ratings.current.cars.length} cars`,
-              }
-            : { label: 'Final rating', value: rounded(team.latest.rating), note: `Last raced in ${team.last}` },
-          {
-            label: 'Peak rating',
-            value: rounded(team.peak.rating),
-            note: `${dayOf(team.peak)} · ${escapeHtml(shortGrandPrix(team.peak.grandPrix))}`,
-            peak: true,
-          },
-        ])}
-        ${buttons([
-          ['Compare in history', `/history?v=1&amp;h=car&amp;cars=${team.id}&amp;from=${team.first}&amp;to=${team.last}`],
-          ['Every team', '/teams'],
-        ])}
-      </section>`,
-    panel(`Who drove the ${name}`, `<ul class="driver-list">${driverRows}</ul>`, 'Most recent first.'),
-    panel(
-      `The ${name} car, race by race`,
-      ratingChart([{ label: team.name, rows: team.rows }], `The ${team.name} car rating after each Grand Prix`, 'car'),
-    ),
-    panel(
-      'Season by season',
-      `<table class="document-table"><thead><tr><th scope="col">Season</th><th scope="col" class="number">Car rating</th><th scope="col">Drivers</th></tr></thead><tbody>${[
-        ...seasons,
-      ]
-        .reverse()
-        .map(([year, rows]) => {
-          const raced = [...drivers]
-            .filter(([, driverRows]) => driverRows.some((row) => row.year === year))
-            .map(([driver]) => link(driver));
-          return `<tr><th scope="row">${seasonLink(ratings, year)}</th><td class="number rating">${rounded(mean(rows.map((row) => row.rating)))}</td><td>${listOf(raced)}</td></tr>`;
-        })
-        .join('')}</tbody></table>`,
-      'The average car rating over the season.',
-    ),
-  ].join('\n');
+  const historyHref = `/history?v=1&amp;h=car&amp;cars=${team.id}&amp;from=${team.first}&amp;to=${team.last}`;
+
+  const seasons = carStandings(ratings).byTeam.get(team.id) ?? []; // the best first
+  const best5 = seasons.slice(0, PRIME_SEASONS);
+  const prime = new Set(best5.map((season) => season.year));
+  const current = rank >= 0 ? ratings.current.weekend.year : null;
+  const own = seasons
+    .map((season) => ({ ...season, path: ratings.seasons.find((finished) => finished.year === season.year)?.path ?? null }))
+    .sort((x, y) => x.year - y.year);
+
+  // the halves of the first region are as wide as the columns below, so that the line before the current standing stands over the line between them
+  const content = `      <div class="dashboard-sheet">
+      <section class="document-panel profile profile-summary">
+        <div class="summary-half">
+          <div class="profile-identity${team.name.length > 24 ? ' long-name' : ''}">
+            ${nameHeading('', '', name)}
+          </div>
+        </div>
+        <div class="summary-half">
+          ${carStandingNow(ratings, team, seasons, rank >= 0)}
+          <div class="profile-actions"><button type="button" class="document-button primary" popovertarget="carDrivers">Drivers…</button><a class="document-button" href="${historyHref}">Compare in history</a></div>
+        </div>
+        <div popover id="carDrivers" class="comparison-menu"><p class="panel-title">Who drove the ${name}</p><ul class="driver-list">${driverRows}</ul></div>
+      </section>
+      ${carPrime(ratings, team, best5)}
+      <div class="dashboard-body">
+        <div class="dashboard-column">${carHistory(team, best5, current)}${own.length ? carPlaces(ratings, team, own, prime, current) : ''}</div>
+        ${own.length ? `<div class="dashboard-column">${carField(ratings, team, own, prime, current)}</div>` : ''}
+      </div>
+      </div>`;
   return page({
-    ...teamListing(ratings.listing, team, rank >= 0, content),
+    ...teamListing(ratings.listing, team, rank >= 0),
     base,
     path: team.path,
     title: pageTitle(`${team.titleName} F1 car rating`),
@@ -590,6 +814,7 @@ function teamPage(ratings, team, base) {
       [team.name, team.path],
     ],
     content,
+    layout: 'team',
   });
 }
 
@@ -674,7 +899,7 @@ function teamIndex(ratings, base) {
     panel(
       'The ten best of all time',
       topTenCars(ratings),
-      `By the chance of finishing ahead of the five next-best cars with equal drivers, measured against the dominant cars of the same era. <a href="${insightPath('car-peak-ratings')}">The full ranking</a>. The fastest car of each season: <a href="/seasons">the seasons since 1950</a>.`,
+      `By the average chance of finishing ahead of one of the five best other cars, with equal drivers. <a href="${insightPath('car-peak-ratings')}">The full ranking</a>. The fastest car of each season: <a href="/seasons">the seasons since 1950</a>.`,
     ),
     panel('Every team since 1950', searchList(all, 'team', 'teams')),
   ].join('\n');
@@ -708,7 +933,6 @@ function teammateIndex(ratings, base) {
             name: `<a href="${pair.path}">${escapeHtml(pair.drivers[0].name)} vs ${escapeHtml(pair.drivers[1].name)}</a>`,
             meta: `${escapeHtml(listOf([...new Set(pair.races.map((race) => race.team))]))} · ${yearSpan(pair.races[0].year, pair.races.at(-1).year)} · ${pair.races.length} races`,
             gap,
-            compare: null,
           };
         }),
       ),
@@ -725,52 +949,69 @@ function teammateIndex(ratings, base) {
   });
 }
 
-/** The most a driver reached: the peak (after the starts the Insights require), or else the highest rating. */
-const highest = (driver) => driver.peak ?? best(driver.rows, (x, y) => y.rating - x.rating);
-
 const tenth = (value) => Math.round(value * 10) / 10;
 
-/** What the page of two drivers says about one of them (site/js/head-to-head-content.js). */
+/**
+ * What the page of two drivers says about one of them (site/js/head-to-head-content.js). The prime and the latest rating are kept unrounded, so
+ * that the page rounds them as the page of the driver does.
+ */
 export function driverSummary(ratings, driver) {
-  const best = highest(driver);
   return {
     id: driver.id,
     name: driver.name,
+    forename: driver.forename,
     surname: driver.surname,
     path: driver.path,
     first: driver.first,
     last: driver.last,
     current: ratings.current.drivers.some((row) => row.driver === driver),
-    best: { rating: tenth(best.rating), date: best.date, grandPrix: best.grandPrix },
-    average: tenth(mean(driver.rows.map((row) => row.rating))),
-    latest: { rating: tenth(driver.latest.rating), date: driver.latest.date },
-    races: driver.rows.length,
+    year: tenth(mean(driver.rows.map((row) => row.year))),
+    prime: primeRun(driver),
+    allTimeRank: driver.prime?.rank ?? null,
+    unranked: driver.prime ? '' : unrankedReason(driver),
+    latest: { rating: driver.latest.rating, date: driver.latest.date },
   };
 }
 
-/** Two teammates in their races together: the teams, the record, the average gap and each season (first named first). */
-function teammatesSummary(pair, [first, second]) {
-  const flip = pair.a !== first.id;
-  const races = pair.races.map((race) => ({ ...race, first: flip ? race.b : race.a, second: flip ? race.a : race.b }));
-  const seasons = new Map();
-  for (const race of races) {
-    if (!seasons.has(race.year)) seasons.set(race.year, []);
-    seasons.get(race.year).push(race);
-  }
-  const record = (kind) => [pair.record[first.id][kind], pair.record[second.id][kind]];
+/** Two teammates in their races together: the teams, the years, the record and the average rating of each; null if they never raced together. */
+function teammatesSummary(ratings, drivers) {
+  const pair = ratings.pairs.get(
+    drivers
+      .map((driver) => driver.id)
+      .sort()
+      .join(':'),
+  );
+  if (!pair) return null;
+  const record = (kind) => drivers.map((driver) => pair.record[driver.id][kind]);
   return {
-    teams: [...new Set(races.map((race) => race.team))],
-    races: races.length,
-    gap: tenth(mean(races.map((race) => race.first - race.second))),
+    teams: [...new Set(pair.races.map((race) => race.teamId))].map((id) => {
+      const { name, path } = ratings.teams.get(id);
+      return { name, path };
+    }),
+    first: pair.races[0].year,
+    last: pair.races.at(-1).year,
+    races: pair.races.length,
     record: { qualifying: record('qualifying'), races: record('races') },
-    seasons: [...seasons].reverse().map(([year, rows]) => ({
-      year,
-      teams: [...new Set(rows.map((row) => row.team))],
-      first: tenth(mean(rows.map((row) => row.first))),
-      second: tenth(mean(rows.map((row) => row.second))),
-    })),
+    average: drivers.map((driver) => mean(pair.races.map((race) => (driver.id === pair.a ? race.a : race.b)))),
   };
 }
+
+/**
+ * Every pair of teammates, for the head to head drawn in the browser: [first id, second id, races together, first year, last year, then the
+ * qualifying record of each and the race record of each].
+ */
+export const teammateRows = (ratings) =>
+  [...ratings.pairs.values()].map(({ a, b, races, record }) => [
+    a,
+    b,
+    races.length,
+    races[0].year,
+    races.at(-1).year,
+    record[a].qualifying,
+    record[b].qualifying,
+    record[a].races,
+    record[b].races,
+  ]);
 
 /** The pages of two drivers: the pairs the front page asks about (/compare/…) and every pair of teammates with enough races (/teammates/…). */
 export function pairPages(ratings) {
@@ -795,18 +1036,20 @@ export function pairPagesByKey(ratings) {
 }
 
 /** Everything the page of two drivers shows (site/js/head-to-head-content.js), with the forecasts worked out here. */
-function pairData(ratings, { path, drivers, pair }) {
+function pairData(ratings, { path, drivers }) {
+  const summaries = drivers.map((driver) => driverSummary(ratings, driver));
+  ratings.teammateLinks ??= teammateLinks(teammateRows(ratings));
+  const chains = teammateChains(ratings.teammateLinks, drivers[0].id, drivers[1].id);
   return {
     path,
-    drivers: drivers.map((driver) => ({
-      ...driverSummary(ratings, driver),
-      rows: driver.rows.map((row) => ({ date: row.date, rating: tenth(row.rating) })),
+    drivers: summaries.map((summary, index) => ({
+      ...summary,
+      rows: drivers[index].rows.map((row) => ({ date: row.date, rating: tenth(row.rating) })),
     })),
-    teammates: pair ? teammatesSummary(pair, drivers) : null,
-    forecasts: headToHeadForecasts(
-      ratings.models,
-      drivers.map((driver) => ({ id: driver.id, best: highest(driver).date })),
-    ),
+    teammates: teammatesSummary(ratings, drivers),
+    linked: chains.length > 0,
+    graph: chainData(chains, (id) => driverSummary(ratings, ratings.drivers.get(id))),
+    forecasts: headToHeadForecasts(ratings.models, summaries),
   };
 }
 
@@ -825,12 +1068,13 @@ function headToHeadPage(ratings, entry, base) {
     ),
     description: teams
       ? `${first.name} vs ${second.name}: who was the better driver when they were teammates at ${teams}? Their head to head, their record and their ratings, race by race.`
-      : `Who is the better Formula 1 driver, ${first.name} or ${second.name}? In the same car, at their best: who would finish ahead, with their ratings compared.`,
+      : `Who is the better Formula 1 driver, ${first.name} or ${second.name}? In the same car, each at their prime: who would finish ahead, with their ratings compared.`,
     trail: [
       ['Head to head', '/head-to-head'],
       [`${first.name} vs ${second.name}`, entry.path],
     ],
     content: `${headToHeadPanels(data)}\n      ${pageData(data)}`,
+    layout: 'pair',
   });
 }
 
@@ -870,7 +1114,7 @@ function headToHeadIndex(ratings, base) {
     path: '/head-to-head',
     title: pageTitle('F1 head to head: compare any two drivers'),
     description:
-      'Who is the better Formula 1 driver? Any two drivers since 1950, compared with the car taken out: who would finish ahead in the same car, at their best.',
+      'Who is the better Formula 1 driver? Any two drivers since 1950, compared with the car taken out: who would finish ahead in the same car, each at their prime.',
     trail: [['Head to head', '/head-to-head']],
     content,
   });

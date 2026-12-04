@@ -1,6 +1,6 @@
 // The forecasts of the head to head of two drivers (the page of two drivers: tools/driver-and-team-pages.mjs writes them into the page, and
 // pair-page.js works them out again when a moment, the distance or the grid is changed): the chance that the first finishes ahead of the second.
-// - At a moment of each career (their best, their latest, any date), from the published historical ratings (scenarioForecast): in the same car
+// - At a moment of each career (their prime, their latest, any date), from the published historical ratings (scenarioForecast): in the same car
 //   (the car of the first driver at that moment, so that the gap is the drivers' alone) or each in their own.
 // - The next race, for two drivers of the current grid in their own cars, from the current ratings (forecastRace), with the distance and, when
 //   given, the starting grid.
@@ -46,6 +46,7 @@ export function momentForecast(historical, [firstId, secondId], [firstWhen, seco
     ...summary(result, L),
     dates: [result.a.driver.to, result.b.driver.to],
     car: car === 'same' ? result.a.car.name : null,
+    carYear: car === 'same' ? result.a.car.to.slice(0, 4) : null,
   };
 }
 
@@ -57,18 +58,49 @@ export function nextRaceForecast(filtered, [firstId, secondId], { L = RACE_LAPS,
   return result && { ...summary(result, L), grid: result.forecastMode === 'grid' ? [gridA, gridB] : null, date: result.date };
 }
 
+const mean = (points, field) => points.reduce((sum, point) => sum + point[field], 0) / points.length;
+/** The averages of the two figures a forecast reads of a driver or a car: the rating, and the chance of retiring. */
+const averages = (points) => ({ overall: mean(points, 'overall'), q: mean(points, 'q') });
+
 /**
- * Every forecast a page of two drivers shows at first, without a script: at their best (the peak of each, as the page counts it), at their latest,
- * each in the same car and in their own, and the next race.
+ * The historical ratings as they stand at two primes. A moment of the model is one weekend: for each driver, one weekend of the prime carries the
+ * averages of the driver, and of the car raced in most, over the races of the prime, so that a forecast at those weekends is between the two primes.
+ */
+function atPrimes(historical, ids, primes) {
+  const dh = new Map(historical.dh);
+  const ch = new Map(historical.ch);
+  primes.forEach(({ from, to }, index) => {
+    const run = historical.dh.get(ids[index]).filter((point) => point.date >= from && point.date <= to);
+    const cars = new Map(); // constructor id → the weekends of the prime raced in it
+    for (const point of run) cars.set(point.constructorId, [...(cars.get(point.constructorId) ?? []), point]);
+    const [carId, driven] = [...cars].sort((x, y) => y[1].length - x[1].length)[0];
+    const weekends = new Set(driven.map((point) => point.raceId));
+    const car = averages(historical.ch.get(carId).filter((point) => weekends.has(point.raceId)));
+    ch.set(
+      carId,
+      ch.get(carId).map((point) => (point.raceId === driven[0].raceId ? { ...point, ...car } : point)),
+    );
+    dh.set(ids[index], [{ ...driven[0], ...averages(run) }]);
+  });
+  return { ...historical, dh, ch };
+}
+
+/**
+ * Every forecast a page of two drivers shows at first, without a script: at their prime (the average over the races the prime is taken over, as the
+ * all-time ranking takes it), at their latest, each in the same car and in their own, and the next race.
  * @param {{historical: object, filtered: object}} models the historical ratings and the current ones, each with its histories (withHistories)
- * @param {{id: string, best: string}[]} drivers the two drivers, with the date of the best rating of each
+ * @param {{id: string, prime: {from: string, to: string}}[]} drivers the two drivers, with the first and last date of the prime of each
  */
 export function headToHeadForecasts({ historical, filtered }, drivers) {
   const ids = drivers.map((driver) => String(driver.id));
-  const best = drivers.map((driver) => ({ kind: 'date', date: driver.best }));
+  const primes = atPrimes(
+    historical,
+    ids,
+    drivers.map((driver) => driver.prime),
+  );
   const latest = [{ kind: 'latest' }, { kind: 'latest' }];
   return {
-    best: { same: momentForecast(historical, ids, best, 'same'), own: momentForecast(historical, ids, best, 'own') },
+    prime: { same: momentForecast(primes, ids, latest, 'same'), own: momentForecast(primes, ids, latest, 'own') },
     latest: { same: momentForecast(historical, ids, latest, 'same'), own: momentForecast(historical, ids, latest, 'own') },
     next: nextRaceForecast(filtered, ids),
   };

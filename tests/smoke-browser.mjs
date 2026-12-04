@@ -2351,25 +2351,25 @@ for (const [width, height] of [
 }
 await send('Emulation.clearDeviceMetricsOverride');
 
-// The head to head of two drivers is their page (in the built site): the answer first, in the same car at their best, then the figures; the moment
+// The head to head of two drivers is their page (in the built site): the answer first, in the same car at their prime, then the figures; the moment
 // and the car change it at once, and a marker dragged on the chart takes a driver at another date
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url: `http://localhost:${BUILT_PORT}/compare/lewis-hamilton-vs-max-verstappen` });
 await sleep(2000);
 const pairState = () =>
   evaluate(
-    "JSON.stringify({ chances: [...document.querySelectorAll('[data-chance]')].map((b) => b.textContent), answer: document.querySelector('[data-answer]').textContent, when: document.querySelector('[data-when]').textContent, pressed: [...document.querySelectorAll('#headToHead [aria-pressed=\"true\"]')].map((b) => b.textContent), carDisabled: document.querySelector('[data-car=\"own\"]').disabled, marker: document.querySelector('.chart-marker[data-series=\"0\"]').getAttribute('transform') })",
+    "JSON.stringify({ chances: [...document.querySelectorAll('[data-chance]')].map((b) => b.textContent), answer: document.querySelector('[data-answer]').textContent, when: document.querySelector('[data-when]').textContent, pressed: [...document.querySelectorAll('[data-moment][aria-pressed=\"true\"], [data-car][aria-pressed=\"true\"]')].map((b) => b.textContent), carDisabled: document.querySelector('[data-car=\"own\"]').disabled, marker: document.querySelector('.chart-marker[data-series=\"0\"]').getAttribute('transform') })",
   ).then(JSON.parse);
-const atBest = await pairState();
+const atPrime = await pairState();
 check(
-  'the page of two drivers opens with who would finish ahead, in the same car at their best',
-  atBest.chances.length === 2 &&
-    parseInt(atBest.chances[0]) + parseInt(atBest.chances[1]) === 100 &&
-    /^In the same car, each at their best, (Hamilton|Verstappen) would finish ahead of (Hamilton|Verstappen) in \d+% of races\.$/.test(
-      atBest.answer,
+  'the page of two drivers opens with who would finish ahead, in the same car at their prime',
+  atPrime.chances.length === 2 &&
+    parseInt(atPrime.chances[0]) + parseInt(atPrime.chances[1]) === 100 &&
+    /^In the same car, each at their prime, (Hamilton|Verstappen) would finish ahead of (Hamilton|Verstappen) in \d+% of races\.$/.test(
+      atPrime.answer,
     ) &&
-    JSON.stringify(atBest.pressed) === JSON.stringify(['At their best', 'Same car']),
-  JSON.stringify(atBest),
+    JSON.stringify(atPrime.pressed) === JSON.stringify(['Prime', 'Same car']),
+  JSON.stringify(atPrime),
 );
 await evaluate('document.querySelector(\'[data-moment="next"]\').click()');
 const nextRace = await pairState();
@@ -2378,7 +2378,7 @@ check(
   nextRace.carDisabled && /^In the next race, in their own cars, /.test(nextRace.answer) && /Before the next race/.test(nextRace.when),
   JSON.stringify(nextRace),
 );
-await evaluate('document.querySelector(\'[data-moment="best"]\').click()');
+await evaluate('document.querySelector(\'[data-moment="prime"]\').click()');
 await evaluate("document.querySelector('.head-to-head-careers').scrollIntoView({ block: 'center' })");
 await sleep(300);
 const chartBox = await evaluate(
@@ -2392,7 +2392,7 @@ await sleep(5000);
 const draggedPair = await pairState();
 check(
   'dragging a marker on the chart takes that driver at another date, and the chance follows',
-  draggedPair.pressed.includes('Chosen dates') && /at the dates chosen/.test(draggedPair.answer) && draggedPair.marker !== atBest.marker,
+  draggedPair.pressed.includes('Chosen dates') && /at the dates chosen/.test(draggedPair.answer) && draggedPair.marker !== atPrime.marker,
   JSON.stringify(draggedPair),
 );
 check(
@@ -2419,7 +2419,7 @@ await send('Page.navigate', { url: `http://localhost:${BUILT_PORT}/head-to-head?
 await sleep(6000);
 check(
   'the head to head of any other two drivers is drawn in the page, the same way',
-  (await evaluate("document.querySelector('#headToHead .profile-surname')?.textContent || ''")).replace(/\s+/g, ' ') ===
+  (await evaluate("[...document.querySelectorAll('#headToHead h1 .profile-surname')].map((e) => e.textContent).join(' vs ')")) ===
     'Latifi vs Senna' &&
     (await evaluate("[...document.querySelectorAll('[data-chance]')].every((b) => /\\d+%/.test(b.textContent))")) &&
     (await evaluate("document.querySelectorAll('[data-chart] polyline, [data-chart] circle.chart-point').length")) >= 2,
@@ -2440,6 +2440,103 @@ check('a press beside the panels of a page goes back to the front page', (await 
 check(
   'back on the front page, the name has folded behind the tyre',
   (await evaluate("document.getElementById('siteHead').dataset.brand")) === 'folded',
+);
+// the dashboard of two drivers: the dividers of its first region and of its columns in one line, the graph legible, no sideways scroll
+await send('Page.navigate', { url: `http://localhost:${BUILT_PORT}/compare/lewis-hamilton-vs-max-verstappen` });
+await sleep(1500);
+const pairLines = await evaluate(
+  `['.pair-career .pair-driver:last-child', '.dashboard-column + .dashboard-column'].map((part) => document.querySelector(part).getBoundingClientRect().left)`,
+);
+check('the two dividers of a comparison stand in one line', Math.abs(pairLines[0] - pairLines[1]) <= 1, JSON.stringify(pairLines));
+await send('Page.navigate', { url: `http://localhost:${BUILT_PORT}/teammates/lewis-hamilton-vs-valtteri-bottas` });
+await sleep(2000);
+const namedAt = await evaluate(`(() => {
+  const svg = document.querySelector('.teammate-network svg');
+  const size = parseFloat(getComputedStyle(svg.querySelector('.network-node text')).fontSize);
+  return (size * svg.getBoundingClientRect().height) / svg.viewBox.baseVal.height;
+})()`);
+check('the names in the graph of two teammates stay legible in a short box', namedAt >= 12, `${namedAt} pixels`);
+for (const width of [375, 320]) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 812, deviceScaleFactor: 2, mobile: true });
+  for (const path of [
+    '/compare/lewis-hamilton-vs-max-verstappen',
+    '/teammates/lewis-hamilton-vs-valtteri-bottas',
+    '/teams/ferrari',
+    '/teams/aston-butterworth-robin-montgomerie-charrington', // (the longest name)
+  ]) {
+    await send('Page.navigate', { url: `http://localhost:${BUILT_PORT}${path}` });
+    await sleep(1500);
+    const [wide, seen] = await evaluate('[document.documentElement.scrollWidth, window.innerWidth]');
+    check(`on a ${width} phone ${path} does not scroll sideways`, wide <= seen, `${wide} wide in ${seen}`);
+  }
+}
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+// the page of a car in a wide window: its dividers in one line, and a dot of its plots says which car it is
+await send('Page.navigate', { url: `http://localhost:${BUILT_PORT}/teams/ferrari` });
+await sleep(2000);
+const carLines = await evaluate(
+  `['.rank-current', '.dashboard-column + .dashboard-column'].map((part) => document.querySelector(part).getBoundingClientRect().left)`,
+);
+check('the two dividers of a car page stand in one line', Math.abs(carLines[0] - carLines[1]) <= 1, JSON.stringify(carLines));
+const dotName = await evaluate("document.querySelector('.field-every-car .field-own.prime title')?.textContent ?? ''");
+check('a dot in the plots of a car page names the car and its season', /^Ferrari \d{4}: \d+%/.test(dotName), dotName);
+// the page of a driver in a wide window: the line before the current rank stands over the line between the two columns below
+await send('Page.navigate', { url: `http://localhost:${BUILT_PORT}/drivers/lewis-hamilton` });
+await sleep(2000);
+const lines = await evaluate(
+  `['.rank-current', '.region-network'].map((part) => document.querySelector(part).getBoundingClientRect().left)`,
+);
+check('the two dividers of a driver page stand in one line', Math.abs(lines[0] - lines[1]) <= 1, JSON.stringify(lines));
+const shapes = await evaluate(`(() => {
+  const svg = document.querySelector('.teammate-network svg');
+  const box = svg.getBoundingClientRect();
+  return [box.width / box.height, svg.viewBox.baseVal.width / svg.viewBox.baseVal.height];
+})()`);
+check(
+  'the teammate graph of a driver is drawn to the shape of its box, with no empty band',
+  Math.abs(shapes[0] - shapes[1]) < 0.01,
+  JSON.stringify(shapes),
+);
+// the teammate graph of a driver's page switches between the current and the prime ratings
+const graphState = () =>
+  evaluate(`[
+  Number(document.querySelector('.network-node.centre circle').getAttribute('cy')),
+  document.querySelector('[data-network-moment][aria-pressed="true"]').dataset.networkMoment,
+]`);
+const [currentHeight, currentPressed] = await graphState();
+await evaluate('document.querySelector(\'[data-network-moment="prime"]\').click()');
+const [primeHeight, primePressed] = await graphState();
+await evaluate('document.querySelector(\'[data-network-moment="current"]\').click()');
+const [returnedHeight] = await graphState();
+check(
+  'the teammate graph of a driver moves the dots to the prime ratings and back',
+  currentPressed === 'current' && primePressed === 'prime' && primeHeight !== currentHeight && returnedHeight === currentHeight,
+  JSON.stringify({ currentHeight, primeHeight, returnedHeight, currentPressed, primePressed }),
+);
+// the head to head of a driver's page is a menu: a press beside it, even on a link, closes it and does nothing else
+await evaluate('document.querySelector(\'[popovertarget="headToHeadChoices"]\').click()');
+const compared = await evaluate('document.querySelectorAll(\'#headToHeadChoices a[href^="/compare/"]\').length');
+const linkBesideMenu = await evaluate(`(() => {
+  const menu = document.getElementById('headToHeadChoices').getBoundingClientRect();
+  for (const link of document.querySelectorAll('a[href]')) {
+    const r = link.getBoundingClientRect();
+    const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+    const beside = x < menu.left || x > menu.right || y < menu.top || y > menu.bottom;
+    if (beside && link.contains(document.elementFromPoint(x, y))) return [x, y];
+  }
+})()`);
+await click(...linkBesideMenu);
+await sleep(1500);
+const afterPressBeside = await evaluate("[location.pathname, !!document.querySelector('#headToHeadChoices:popover-open')]");
+await click(...linkBesideMenu);
+await sleep(1500);
+const afterSecondPress = await evaluate('location.pathname');
+check(
+  'a press beside the head to head menu of a driver closes it and follows no link; the next press follows the link',
+  compared > 0 &&
+    JSON.stringify(afterPressBeside) === '["/drivers/lewis-hamilton",false]' &&
+    afterSecondPress !== '/drivers/lewis-hamilton',
+  JSON.stringify({ compared, afterPressBeside, afterSecondPress }),
 );
 // the drivers: the current grid, the ten best of all time, and a search for any other
 await send('Page.navigate', { url: `http://localhost:${BUILT_PORT}/drivers` });
@@ -2469,6 +2566,18 @@ check(
   'on a phone the sections open from a button of three lines',
   linksBefore === 'none' && linksOpen[0] === 'flex' && linksOpen[1] === 'true' && linksOpen[2],
   JSON.stringify({ linksBefore, linksOpen }),
+);
+// on a phone the teammate table of a driver scrolls under its headings, which must hide the rows passing beneath them
+await send('Page.navigate', { url: `http://localhost:${BUILT_PORT}/drivers/lewis-hamilton` });
+await sleep(1500);
+const heading = await evaluate(`(() => {
+  const style = getComputedStyle(document.querySelector('.teammate-table thead th'));
+  return [style.position, style.backgroundColor];
+})()`);
+check(
+  'on a phone the pinned headings of the teammate table hide the rows beneath them',
+  heading[0] === 'sticky' && heading[1] !== 'rgba(0, 0, 0, 0)',
+  JSON.stringify(heading),
 );
 await send('Emulation.clearDeviceMetricsOverride');
 
