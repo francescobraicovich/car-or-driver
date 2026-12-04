@@ -30,7 +30,7 @@ import { FIRST_YEAR, isExcludedRace, separateEntries } from '../packages/core/sr
 import { withHistoricalEntries } from '../packages/core/src/historical-entries.js';
 import { parseQualTime } from '../packages/core/src/qualifying.js';
 import { headToHeadForecasts } from '../site/js/head-to-head-forecasts.js';
-import { headToHeadPanels, pageData, pairAddress } from '../site/js/head-to-head-content.js';
+import { headToHeadPanels, pageData, pairAddress, percent } from '../site/js/head-to-head-content.js';
 import { driverListing, pairListing, readListingRecord, teamListing } from './search-engine-listing.mjs';
 
 export const DRIVER_PEAK_MINIMUM_STARTS = 20; // as DRIVER_PEAK_MINIMUM_STARTS in compute-findings.py
@@ -1053,6 +1053,17 @@ function pairData(ratings, { path, drivers }) {
   };
 }
 
+/** What search results say of a comparison: the answer the page opens with, in plain words; the question alone where there is no forecast. */
+function comparisonDescription([first, second], forecast) {
+  if (forecast.error)
+    return `Who is the better Formula 1 driver, ${first.name} or ${second.name}? In the same car, each at their prime: who would finish ahead, with their ratings compared.`;
+  const opening = `${first.name} vs ${second.name}: in the same car, each at their prime,`;
+  if (Math.abs(forecast.p - 0.5) < 0.01) return `${opening} the two would be level, each ahead in half the races.`;
+  const [ahead, behind, p] = forecast.p >= 0.5 ? [first, second, forecast.p] : [second, first, 1 - forecast.p];
+  const call = (driver) => (first.surname === second.surname ? driver.name : driver.surname);
+  return `${opening} ${call(ahead)} would finish ahead of ${call(behind)} in ${percent(p)} of races.`;
+}
+
 function headToHeadPage(ratings, entry, base) {
   const [first, second] = entry.drivers;
   const teams = entry.pair ? listOf([...new Set(entry.pair.races.map((race) => race.team))]) : null;
@@ -1068,7 +1079,7 @@ function headToHeadPage(ratings, entry, base) {
     ),
     description: teams
       ? `${first.name} vs ${second.name}: who was the better driver when they were teammates at ${teams}? Their head to head, their record and their ratings, race by race.`
-      : `Who is the better Formula 1 driver, ${first.name} or ${second.name}? In the same car, each at their prime: who would finish ahead, with their ratings compared.`,
+      : comparisonDescription(data.drivers, data.forecasts.prime.same),
     trail: [
       ['Head to head', '/head-to-head'],
       [`${first.name} vs ${second.name}`, entry.path],

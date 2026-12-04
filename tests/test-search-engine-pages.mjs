@@ -339,6 +339,13 @@ try {
       compared.indexOf('data-chance') < compared.indexOf('Side by Side'),
     'a comparison opens with the head to head of the two, in the same car at their prime',
   );
+  const [hamiltonShare, verstappenShare] = answer(compared);
+  const [ahead, behind] = hamiltonShare > verstappenShare ? ['Hamilton', 'Verstappen'] : ['Verstappen', 'Hamilton'];
+  assert.equal(
+    compared.match(/<meta name="description" content="([^"]+)"/)[1],
+    `Lewis Hamilton vs Max Verstappen: in the same car, each at their prime, ${ahead} would finish ahead of ${behind} in ${Math.max(hamiltonShare, verstappenShare)}% of races.`,
+    'the description of a comparison in search results gives the answer of the page',
+  );
   const data = JSON.parse(compared.match(/<script type="application\/json" id="pairData">([^<]*)<\/script>/)[1]);
   assert.ok(
     data.drivers.length === 2 &&
