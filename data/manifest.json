@@ -1,19 +1,19 @@
 {
-  "version": "d6c47f5b4d6df27f",
+  "version": "e6cd326734c18412",
   "lastRace": {
     "year": 2026,
-    "round": 22,
-    "name": "Qatar Grand Prix",
-    "date": "2026-11-29"
+    "round": 23,
+    "name": "Abu Dhabi Grand Prix",
+    "date": "2026-12-06"
   },
   "files": {
     "results.csv": {
-      "bytes": 1682375,
-      "sha256": "f5051b7d186660b9de8c64c1be5e5fa28c3dd4a28f13227fe3ca1acdc14429e1"
+      "bytes": 1683867,
+      "sha256": "78595c9d1408f77f72e63ab7807fc2ee5a079a4c18a4e76d750f6ce833efb0d2"
     },
     "qualifying.csv": {
-      "bytes": 468666,
-      "sha256": "64d3fed80cf0d1dca83b1746815fe6ab17622095800100358f054c10cc2b639c"
+      "bytes": 469663,
+      "sha256": "08b000ff9f5f67f4481997f9adc0ea491de0af34007c7a68efdd58e503fcebb5"
     },
     "races.csv": {
       "bytes": 173330,
@@ -32,8 +32,8 @@
       "sha256": "056ef28b4b09c65fb94a2ea1cc2ac485ad55837735c4144337ea7229091bfc31"
     },
     "lap_times.csv": {
-      "bytes": 25037135,
-      "sha256": "ca5683a418871006b3147aa1bd5e31d018e500a6b0aff5a7ed4d3e10d18add3f"
+      "bytes": 25070898,
+      "sha256": "4890bf453344ee37a48212d0dc2785e94af30ef9d81fabb554fe69dd332115b3"
     },
     "circuits.csv": {
       "bytes": 10206,

@@ -1,5 +1,5 @@
 {
-  "races": [{ "name": "Abu Dhabi Grand Prix", "date": "2026-12-06", "circuitId": "24" }],
+  "races": [],
   "circuits": [
     { "id": "29", "name": "Adelaide Street Circuit", "laps": 81 },
     { "id": "64", "name": "Ain Diab", "laps": 53 },
