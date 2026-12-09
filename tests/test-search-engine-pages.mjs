@@ -395,6 +395,12 @@ try {
       (headToHead.match(/<option value=/g) || []).length > 300,
     'the head to head offers any two drivers',
   );
+  const listedComparisons = addresses.filter((address) => address.startsWith(`${BASE}compare/`));
+  assert.ok(
+    listedComparisons.length > 100 &&
+      listedComparisons.every((address) => headToHead.includes(`<a href="/${address.slice(BASE.length)}">`)),
+    'the head to head links every comparison in the site map, so that search engines find them',
+  );
   const teammatePages = new Set((await readdir(join(DIST, 'teammates'))).filter((name) => name.endsWith('.html')));
   const comparisonPages = (await readdir(join(DIST, 'compare'))).filter((name) => name.endsWith('.html'));
   assert.ok(comparisonPages.length > 100, `many comparisons (${comparisonPages.length})`);

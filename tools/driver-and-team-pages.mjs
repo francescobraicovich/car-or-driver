@@ -1089,7 +1089,7 @@ function headToHeadPage(ratings, entry, base) {
   });
 }
 
-/** The head to head of any two drivers: the choice of two, and the pairs most asked about. */
+/** The head to head of any two drivers: the choice of two, the pairs most asked about, and every comparison that is listed in the site map. */
 function headToHeadIndex(ratings, base) {
   const grid = ratings.current.drivers.map((row) => row.driver);
   const others = [...ratings.drivers.values()]
@@ -1102,6 +1102,9 @@ function headToHeadIndex(ratings, base) {
   const currentTeammates = pairPages(ratings).filter(
     (entry) => entry.pair && entry.pair.races.at(-1).year === ratings.current.weekend.year,
   );
+  const listedComparisons = ratings.comparisons
+    .filter(({ path, drivers }) => pairListing(ratings.listing, path, drivers).listed)
+    .sort((x, y) => (x.path < y.path ? -1 : 1));
   const content = [
     `      <section class="document-panel profile" id="headToHeadIndex">
         <h1 class="list-title">F1 head to head</h1>
@@ -1118,6 +1121,11 @@ function headToHeadIndex(ratings, base) {
       `Teammates in ${ratings.current.weekend.year}`,
       `<ul class="driver-list">${currentTeammates.map(pairLink).join('')}</ul>`,
       'Every pair since 1950: <a href="/teammates">teammates compared</a>.',
+    ),
+    panel(
+      'Every comparison',
+      `<details><summary class="document-button">All ${listedComparisons.length} comparisons</summary><ul class="driver-list">${listedComparisons.map(pairLink).join('')}</ul></details>`,
+      'Drivers who were never teammates for long, each at their prime in the same car.',
     ),
   ].join('\n');
   return page({

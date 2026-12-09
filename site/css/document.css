@@ -208,6 +208,13 @@
   text-decoration: none;
   text-transform: uppercase;
 }
+/* a long list that opens from its button */
+summary.document-button {
+  cursor: pointer;
+}
+details[open] > summary.document-button {
+  margin-bottom: 14px;
+}
 .document-panel a.document-button {
   color: var(--ink);
 }
