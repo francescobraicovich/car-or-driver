@@ -10,25 +10,118 @@ import time
 from pathlib import Path
 
 import numpy as np
+from scipy.linalg import cho_solve, cholesky, solve_triangular
 from scipy.sparse import coo_matrix, diags
-from scipy.sparse.linalg import splu, spsolve
+from scipy.sparse.linalg import splu
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'packages/core/python'))
 from unified_model import DEFAULTS, POINTS, TIME_UNIT, correlation, measurement_terms, UnifiedModel
 
 
-def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), covariance_pairs=(), initial_sd=None, progress=None, rhs_batch_size=8, permutation='COLAMD', noise_multipliers=None, starting_history=None):
+def chronological_fronts(transitions, snapshots):
+    """The order of elimination: one front per weekend that creates states, as (first, end, later).
+
+    A front eliminates the states [first, end) its weekend created. `later` are the states after them that the elimination connects to them: the
+    next appearance of every entity still active, and the rest of a field whose states were created on more than one weekend."""
+    following = {previous: index for index, (_, previous, _) in enumerate(transitions) if previous is not None}
+    shared = {}
+    ends = []
+    for snapshot in snapshots:
+        states = set(snapshot.values())
+        shared.setdefault(min(states), set()).update(states)
+        ends.append(max(states) + 1)
+    fronts, first, later = [], 0, set()
+    for end in ends:
+        if end <= first:
+            continue
+        for state in range(first, end):
+            later |= shared.get(state, set())
+            if state in following:
+                later.add(following[state])
+        later = {state for state in later if state >= end}
+        fronts.append((3 * first, 3 * end, np.array([3 * state + channel for state in sorted(later) for channel in range(3)], dtype=int)))
+        first = end
+    return fronts
+
+
+class ChronologicalFactor:
+    """Cholesky factor of the joint Hessian, with the weekends eliminated in date order.
+
+    Only entities that will appear again connect a weekend to later ones, so every front is a small dense matrix (at most about 300 wide) and the
+    factor grows linearly with the length of the history. A general sparse ordering does not find this order and fills in ten times as much."""
+
+    def __init__(self, hessian, fronts):
+        self.dimension = hessian.shape[0]
+        self.fronts = fronts
+        self.factors = []
+        self.position = np.empty(self.dimension, dtype=int)
+        remainder, previous = np.zeros((0, 0)), np.zeros(0, dtype=int)
+        for first, end, later in fronts:
+            width = end - first
+            states = np.concatenate([np.arange(first, end), later])
+            self.position[states] = np.arange(len(states))
+            front = np.zeros((len(states), len(states)), order='F')
+            start, stop = hessian.indptr[first], hessian.indptr[end]
+            rows = hessian.indices[start:stop]
+            columns = np.repeat(np.arange(width), np.diff(hessian.indptr[first:end + 1]))
+            kept = rows >= first
+            front[self.position[rows[kept]], columns[kept]] = hessian.data[start:stop][kept]
+            carried = self.position[previous]
+            front[np.ix_(carried, carried)] += remainder
+            diagonal = cholesky(front[:width, :width], lower=True)
+            coupling = solve_triangular(diagonal, front[width:, :width].T, lower=True)
+            self.factors.append((diagonal, coupling))
+            remainder, previous = front[width:, width:] - coupling.T @ coupling, later
+        self.nonzeros = sum(len(diagonal) * (len(diagonal) + 1) // 2 + coupling.size for diagonal, coupling in self.factors)
+
+    def solve(self, right):
+        values = np.array(right, dtype=float)
+        for (first, end, later), (diagonal, coupling) in zip(self.fronts, self.factors):
+            values[first:end] = solve_triangular(diagonal, values[first:end], lower=True)
+            values[later] -= coupling.T @ values[first:end]
+        for (first, end, later), (diagonal, coupling) in zip(reversed(self.fronts), reversed(self.factors)):
+            values[first:end] = solve_triangular(diagonal, values[first:end] - coupling @ values[later], lower=True, trans='T')
+        return values
+
+    def covariance_blocks(self, requested):
+        """Blocks of the inverse Hessian in one backward pass; `requested` maps a key to the positions of states that share a front."""
+        ends = np.array([end for _, end, _ in self.fronts])
+        wanted = {}
+        for key, positions in requested.items():
+            wanted.setdefault(int(np.searchsorted(ends, np.min(positions), side='right')), []).append(key)
+        blocks, covariance = {}, np.zeros((0, 0))
+        for index in range(len(self.fronts) - 1, min(wanted, default=len(self.fronts)) - 1, -1):
+            first, end, later = self.fronts[index]
+            diagonal, coupling = self.factors[index]
+            # `position` still describes the following front, which holds every state this one connects to.
+            held = self.position[later]
+            remainder = covariance[np.ix_(held, held)]
+            gain = solve_triangular(diagonal, coupling, lower=True, trans='T')
+            cross = -gain @ remainder
+            own = cho_solve((diagonal, True), np.eye(end - first)) - cross @ gain.T
+            covariance = np.block([[own, cross], [cross.T, remainder]])
+            self.position[np.concatenate([np.arange(first, end), later])] = np.arange(len(covariance))
+            for key in wanted.get(index, ()):
+                local = self.position[requested[key]]
+                blocks[key] = covariance[np.ix_(local, local)]
+        return blocks
+
+
+def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), covariance_pairs=(), initial_sd=None, progress=None, rhs_batch_size=8, permutation='CHRONOLOGICAL', noise_multipliers=None, starting_history=None):
     """`noise_multipliers` (research only; one per weekend, default 1) widens a weekend's timing noise and flattens its finishing-order odds by
     that factor, as if its races were that much more random (research/era-adjustment/noise_by_era.py).
 
     `starting_history` (optional; one entry per weekend, or None) is where the Newton steps start, in the form of `history` in the result: the
     previous publication's fit of the same weekends lets a refit after one more race converge in a few steps instead of a dozen. The mode the
-    steps converge to does not depend on it; entities and weekends it lacks start at zero."""
+    steps converge to does not depend on it; entities and weekends it lacks start at zero.
+
+    `permutation` is the elimination order: by date (ChronologicalFactor), or a general ordering of SciPy's sparse LU, which gives the same
+    result far more slowly and serves as an independent check. `rhs_batch_size` applies to covariance extracted by solving for columns."""
     if noise_multipliers is not None and (len(noise_multipliers) != len(weekends) or any(not np.isfinite(value) or value <= 0 for value in noise_multipliers)):
         raise ValueError('Noise multipliers must be one positive value per weekend')
     if not isinstance(rhs_batch_size, int) or isinstance(rhs_batch_size, bool) or rhs_batch_size <= 0:
         raise ValueError('Right-hand-side batch size must be a positive integer')
-    if permutation not in ('COLAMD', 'MMD_AT_PLUS_A', 'MMD_ATA', 'NATURAL'):
+    if permutation not in ('CHRONOLOGICAL', 'COLAMD', 'MMD_AT_PLUS_A', 'MMD_ATA', 'NATURAL'):
         raise ValueError('Unsupported sparse permutation')
     covariance_weekends = list(covariance_weekends)
     covariance_pairs = list(covariance_pairs)
@@ -88,8 +181,9 @@ def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), c
 
     dimension = 3 * len(transitions)
     prior_rows, prior_cols, prior_values = [], [], []
+    inverse_correlation = {kind: np.linalg.inv(correlation(parameters[kind + '_correlation'])) for kind in ('driver', 'car')}
     for index, (kind, previous, variance) in enumerate(transitions):
-        precision = np.linalg.inv(correlation(parameters[kind + '_correlation'])) / variance
+        precision = inverse_correlation[kind] / variance
         for a in range(3):
             for b in range(3):
                 for left, right, sign in ((index, index, 1), (previous, previous, 1),
@@ -126,6 +220,11 @@ def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), c
     design = coo_matrix((design_values, (design_rows, design_cols)), shape=(len(targets), dimension)).tocsr()
     targets, channels, weights, scales = map(np.asarray, (targets, channels, weights, scales))
 
+    fronts = chronological_fronts(transitions, snapshots)
+
+    def factorise(hessian):
+        return ChronologicalFactor(hessian, fronts) if permutation == 'CHRONOLOGICAL' else splu(hessian, permc_spec=permutation)
+
     def objective(values):
         prior = precision @ values
         loss, gradient, _ = measurement_terms(design @ values, targets, channels, scales)
@@ -148,7 +247,7 @@ def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), c
             break
         _, _, curvature = measurement_terms(design @ values, targets, channels, scales)
         hessian = precision + design.T @ diags(weights * curvature) @ design
-        step = spsolve(hessian.tocsc(), gradient, permc_spec=permutation)
+        step = factorise(hessian.tocsc()).solve(gradient)
         if not np.isfinite(step).all():
             raise ArithmeticError('Invalid joint-fit Newton step')
         scale = 1.0
@@ -170,10 +269,10 @@ def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), c
         _, _, curvature = measurement_terms(design @ values, targets, channels, scales)
         hessian = (precision + design.T @ diags(weights * curvature) @ design).tocsc()
         factor_start = time.monotonic()
-        factor = splu(hessian, permc_spec=permutation)
+        factor = factorise(hessian)
         solver_diagnostics = {'permutation': permutation, 'rhsBatchSize': rhs_batch_size,
                               'factorizationSeconds': time.monotonic() - factor_start,
-                              'factorNonzeros': factor.L.nnz + factor.U.nnz}
+                              'factorNonzeros': factor.nonzeros if permutation == 'CHRONOLOGICAL' else factor.L.nnz + factor.U.nnz}
         extraction_start = time.monotonic()
 
         def indices_for(weekend_index):
@@ -193,9 +292,11 @@ def fit_history(weekends, parameters=None, maxiter=40, covariance_weekends=(), c
                 raise ArithmeticError('Invalid joint-fit covariance')
             return block
 
+        blocks = (factor.covariance_blocks({index: indices_for(index)[1] for index in covariance_weekends})
+                  if permutation == 'CHRONOLOGICAL' else {})
         for completed, weekend_index in enumerate(covariance_weekends, 1):
             keys, indices = indices_for(weekend_index)
-            block = extract(indices, indices)
+            block = blocks[weekend_index] if weekend_index in blocks else extract(indices, indices)
             block = (block + block.T) / 2
             if len(indices) and np.min(np.diag(block)) <= 0:
                 raise ArithmeticError('Invalid joint-fit covariance')

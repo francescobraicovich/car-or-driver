@@ -4,6 +4,9 @@ import { isFinishStatusName, defaultClass } from '../src/status.js';
 import { carLineage, canonicalTeam } from '../src/state-space/build.js';
 import { FIRST_YEAR } from '../src/weekends.js';
 
+// The order of String.localeCompare, without building a collator for every comparison.
+const compareText = new Intl.Collator().compare;
+
 export const median = (values) => {
   const sorted = [...values].sort((a, b) => a - b);
   const n = sorted.length;
@@ -137,13 +140,20 @@ export function measurementRows(weekend, lapPace, laps, { qualifyingFormat = fal
     }
   const rows = [...selected.values()].filter((item) => !item.conflict);
   const n = new Set([...weekend.rows, ...weekend.qrows].map((row) => row.driverId)).size;
+  const raceRows = new Map(); // pair -> its race pace and finish rows
   for (const row of rows) {
-    const related = rows.filter((other) => other.a === row.a && other.b === row.b && other.channel > 0);
+    if (row.channel === 0) continue;
+    const pair = `${row.a}|${row.b}`;
+    if (raceRows.has(pair)) raceRows.get(pair).push(row);
+    else raceRows.set(pair, [row]);
+  }
+  for (const row of rows) {
+    const related = raceRows.get(`${row.a}|${row.b}`) ?? [];
     const sum = related.reduce((value, other) => value + other.coverage, 0);
     const budget = row.channel === 0 ? 1 : (1.5 * Math.max(...related.map((other) => other.coverage)) * row.coverage) / sum;
     row.weight = budget * (row.same ? 1 : 1 / Math.max(1, n - 1));
   }
-  return rows.sort((a, b) => a.channel - b.channel || a.a.localeCompare(b.a) || a.b.localeCompare(b.b));
+  return rows.sort((a, b) => a.channel - b.channel || compareText(a.a, b.a) || compareText(a.b, b.b));
 }
 
 export function outcomeRows(weekend) {

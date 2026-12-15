@@ -6,6 +6,64 @@ import { GRAPH_RATINGS } from './presets/graph-ratings.js';
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
 const POINTS_PER_LOG_ODDS = 75 / Math.LN10;
 
+/**
+ * The order in which to eliminate the nodes of a symmetric sparse system, fewest neighbours first, with every position its Cholesky factor
+ * needs. A link's off-diagonal value is stored at its index in `links`; the values that elimination creates follow them.
+ */
+function eliminationPlan(size, links) {
+  const neighbours = Array.from({ length: size }, () => new Map()); // node -> index of the off-diagonal value
+  links.forEach(({ a, b }, index) => {
+    neighbours[a].set(b, index);
+    neighbours[b].set(a, index);
+  });
+  let count = links.length;
+  const remaining = new Set(neighbours.keys());
+  const steps = [];
+  while (remaining.size) {
+    let node = -1;
+    for (const candidate of remaining) if (node < 0 || neighbours[candidate].size < neighbours[node].size) node = candidate;
+    remaining.delete(node);
+    const others = Int32Array.from(neighbours[node].keys());
+    const values = Int32Array.from(neighbours[node].values());
+    const targets = []; // the value that each pair of neighbours updates
+    for (let i = 0; i < others.length; i++) {
+      neighbours[others[i]].delete(node);
+      for (let j = 0; j < i; j++) {
+        let index = neighbours[others[i]].get(others[j]);
+        if (index === undefined) {
+          index = count++;
+          neighbours[others[i]].set(others[j], index);
+          neighbours[others[j]].set(others[i], index);
+        }
+        targets.push(index);
+      }
+    }
+    steps.push({ node, others, values, targets: Int32Array.from(targets) });
+  }
+  return { steps, count };
+}
+
+/** Solve the symmetric positive-definite system in place: `solution` holds the right-hand side; `diagonal` and `offDiagonal` are overwritten. */
+function solveSparse({ steps }, diagonal, offDiagonal, solution) {
+  for (const { node, others, values, targets } of steps) {
+    let target = 0;
+    for (let i = 0; i < others.length; i++) {
+      const value = offDiagonal[values[i]];
+      const factor = value / diagonal[node];
+      for (let j = 0; j < i; j++) offDiagonal[targets[target++]] -= value * offDiagonal[values[j]];
+      diagonal[others[i]] -= factor * value;
+      solution[others[i]] -= factor * solution[node];
+      offDiagonal[values[i]] = factor;
+    }
+  }
+  for (let k = steps.length - 1; k >= 0; k--) {
+    const { node, others, values } = steps[k];
+    let value = solution[node] / diagonal[node];
+    for (let i = 0; i < others.length; i++) value -= offDiagonal[values[i]] * solution[others[i]];
+    solution[node] = value;
+  }
+}
+
 export function createTeammateGraph({ halfLifeYears, annualDriftPoints = GRAPH_RATINGS.annualDriftPoints }) {
   if (!(halfLifeYears > 0) || !Number.isFinite(halfLifeYears) || !(annualDriftPoints > 0) || !Number.isFinite(annualDriftPoints)) {
     throw new RangeError('halfLifeYears and annualDriftPoints must be finite and positive');
@@ -16,6 +74,7 @@ export function createTeammateGraph({ halfLifeYears, annualDriftPoints = GRAPH_R
   const edges = new Map();
   const transitions = [];
   let previousDate = null;
+  let plan = null; // depends only on which nodes are linked, and links are only ever added
 
   function ensure(id, year) {
     const prior = latest.get(id);
@@ -69,44 +128,19 @@ export function createTeammateGraph({ halfLifeYears, annualDriftPoints = GRAPH_R
         diagonal[edge.b] += edge.information;
       }
       if (dot(gradient, gradient) < 1e-16) break;
-      const multiply = (vector) => {
-        const result = new Float64Array(n);
-        for (let i = 0; i < n; i++) if (nodes[i].first) result[i] = 2 * vector[i];
-        for (const link of transitions) {
-          const difference = link.precision * (vector[link.a] - vector[link.b]);
-          result[link.a] += difference;
-          result[link.b] -= difference;
-        }
-        for (const edge of comparisons) {
-          const difference = edge.information * (vector[edge.a] - vector[edge.b]);
-          result[edge.a] += difference;
-          result[edge.b] -= difference;
-        }
-        return result;
-      };
-      const step = new Float64Array(n);
-      const residual = Float64Array.from(gradient);
-      const transformed = Float64Array.from(residual, (value, i) => value / diagonal[i]);
-      const direction = Float64Array.from(transformed);
-      let productResidual = dot(residual, transformed);
-      const tolerance = Math.max(1e-22, dot(residual, residual) * 1e-18);
-      for (let sweep = 0; sweep < n * 3 && dot(residual, residual) > tolerance; sweep++) {
-        const product = multiply(direction);
-        const scale = productResidual / dot(direction, product);
-        for (let i = 0; i < n; i++) {
-          step[i] += scale * direction[i];
-          residual[i] -= scale * product[i];
-          transformed[i] = residual[i] / diagonal[i];
-        }
-        const next = dot(residual, transformed);
-        const ratio = next / productResidual;
-        for (let i = 0; i < n; i++) direction[i] = transformed[i] + ratio * direction[i];
-        productResidual = next;
-      }
+      const links = [...transitions, ...comparisons];
+      if (plan?.size !== n || plan.links !== links.length) plan = { size: n, links: links.length, ...eliminationPlan(n, links) };
+      const offDiagonal = new Float64Array(plan.count);
+      links.forEach((link, i) => {
+        offDiagonal[i] = -(link.precision ?? link.information);
+      });
+      const step = Float64Array.from(gradient);
+      solveSparse(plan, diagonal, offDiagonal, step);
       const before = objective(values);
       let scale = 1;
       let candidate = Float64Array.from(values, (value, i) => value - scale * step[i]);
-      while (objective(candidate) > before && scale > 2 ** -30) {
+      // The tolerance is the rounding error of the objective: near the mode a correct step lowers it by less than that.
+      while (objective(candidate) > before + 1e-12 && scale > 2 ** -30) {
         scale /= 2;
         candidate = Float64Array.from(values, (value, i) => value - scale * step[i]);
       }
