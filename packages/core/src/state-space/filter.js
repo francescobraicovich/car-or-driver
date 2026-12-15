@@ -75,22 +75,47 @@ export const STATE_SPACE_DEFAULTS = {
 
 /** Gaussian elimination with partial pivoting: solve M X = B, M is n x n (array of rows), B is n x m. */
 function solve(M, B, n, m) {
-  const A = M.map((r, i) => Float64Array.from([...r, ...B[i]]));
   const w = n + m;
+  const A = M.map((r, i) => {
+    const row = new Float64Array(w);
+    row.set(r);
+    row.set(B[i], n);
+    return row;
+  });
   for (let c = 0; c < n; c++) {
     let p = c;
     for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
     [A[c], A[p]] = [A[p], A[c]];
-    const piv = A[c][c];
-    for (let j = c; j < w; j++) A[c][j] /= piv;
+    const pivotRow = A[c];
+    const piv = pivotRow[c];
+    for (let j = c; j < w; j++) pivotRow[j] /= piv;
     for (let r = 0; r < n; r++) {
       if (r === c) continue;
-      const f = A[r][c];
+      const row = A[r];
+      const f = row[c];
       if (f === 0) continue;
-      for (let j = c; j < w; j++) A[r][j] -= f * A[c][j];
+      for (let j = c; j < w; j++) row[j] -= f * pivotRow[j];
     }
   }
   return A.map((r) => r.slice(n));
+}
+
+/** The values of `row` at `indices`. */
+function gather(row, indices) {
+  const out = new Float64Array(indices.length);
+  for (let k = 0; k < indices.length; k++) out[k] = row[indices[k]];
+  return out;
+}
+
+/** Add the product of one row of a matrix with `matrix` (an array of rows) to `out`. Row by row, so that memory is read in order. */
+function addRowProduct(out, coefficients, matrix) {
+  for (let k = 0; k < matrix.length; k++) {
+    const f = coefficients[k];
+    if (f === 0) continue;
+    const row = matrix[k];
+    for (let j = 0; j < out.length; j++) out[j] += f * row[j];
+  }
+  return out;
 }
 
 /**
@@ -447,7 +472,7 @@ export function runStateSpace(weekends, hyper = {}, ctx) {
       let mu = null;
       let Jx = null;
       let Mmat = null;
-      const Paa = act.map((i) => act.map((j) => P[i][j]));
+      const Paa = act.map((i) => gather(P[i], act));
       // Negative log posterior along the iteration, so that a step that overshoots can be shortened (see below). The
       // candidate level is ma + Paa y, so its prior term is y' Paa y / 2 and needs no matrix inverse.
       const om = new Float64Array(L);
@@ -514,12 +539,8 @@ export function runStateSpace(weekends, hyper = {}, ctx) {
         }
         Mmat = Array.from({ length: a }, (_, i) => {
           const r = new Float64Array(a);
-          for (let j = 0; j < a; j++) {
-            let v = i === j ? 1 : 0;
-            for (let kk = 0; kk < a; kk++) v += Jx[i][kk] * Paa[kk][j];
-            r[j] = v;
-          }
-          return r;
+          r[i] = 1;
+          return addRowProduct(r, Jx[i], Paa);
         });
         const rhs = Array.from(gx, (v, i) => [v + Jx[i].reduce((acc, jv, j) => acc + jv * (xc[j] - ma[j]), 0)]);
         const yNew = solve(Mmat, rhs, a, 1).map((r) => r[0]);
@@ -556,26 +577,15 @@ export function runStateSpace(weekends, hyper = {}, ctx) {
         xc = act.map((i) => mu[i]);
       }
       mu ??= Float64Array.from(m);
-      const JP = Array.from({ length: a }, (_, i) => {
-        const r = new Float64Array(nl);
-        for (let jj = 0; jj < nl; jj++) {
-          let v = 0;
-          for (let kk = 0; kk < a; kk++) v += Jx[i][kk] * P[act[kk]][live[jj]];
-          r[jj] = v;
-        }
-        return r;
-      });
+      const activeRows = act.map((i) => gather(P[i], live));
+      const JP = Jx.map((row) => addRowProduct(new Float64Array(nl), row, activeRows));
       const X = solve(Mmat, JP, a, nl);
       // the columns of the active entities as they were before this update: P is overwritten in place below
-      const Pa = live.map((i) => Float64Array.from(act, (c) => P[i][c]));
+      const Pa = live.map((i) => gather(P[i], act));
       for (let ii = 0; ii < nl; ii++) {
-        const i = live[ii];
-        for (let jj = 0; jj < nl; jj++) {
-          const j = live[jj];
-          let v = 0;
-          for (let kk = 0; kk < a; kk++) v += Pa[ii][kk] * X[kk][jj];
-          P[i][j] -= v;
-        }
+        const reduction = addRowProduct(new Float64Array(nl), Pa[ii], X);
+        const row = P[live[ii]];
+        for (let jj = 0; jj < nl; jj++) row[live[jj]] -= reduction[jj];
       }
       for (let ii = 0; ii < nl; ii++)
         for (let jj = ii + 1; jj < nl; jj++)

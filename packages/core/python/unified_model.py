@@ -76,12 +76,13 @@ class UnifiedModel:
         elapsed = (day - self.previous_date).days / 365.25 if self.previous_date else 0
         winter = self.previous_date is not None and day.year != self.previous_date.year
         current_cars = {row["car"] for row in weekend["entries"]}
+        correlations = {kind: correlation(self.parameters[f"{kind}_correlation"]) for kind in ("driver", "car")}
         for (kind, identity), start in self.indices.items():
             if kind == "driver":
                 variance = (4 * self.parameters["driver_multiplier"] / POINTS) ** 2 * elapsed
             else:
                 variance = ((3 ** 2 if identity in current_cars else 0) + (15 ** 2 if winter else 0)) * (self.parameters["car_multiplier"] / POINTS) ** 2
-            self.covariance[start:start + 3, start:start + 3] += variance * correlation(self.parameters[f"{kind}_correlation"])
+            self.covariance[start:start + 3, start:start + 3] += variance * correlations[kind]
         for row in weekend["entries"]:
             self.ensure("driver", row["driver"])
             self.ensure("car", row["car"])
@@ -89,13 +90,11 @@ class UnifiedModel:
 
     def design(self, rows):
         matrix = np.zeros((len(rows), len(self.mean)))
-        for i, row in enumerate(rows):
-            channel = row["channel"]
-            if channel not in (0, 1, 2) or row["a"] == row["b"]:
-                raise ValueError("Invalid comparison")
-            for kind, identity, sign in (("driver", row["a"], 1), ("driver", row["b"], -1),
-                                         ("car", row["ca"], 1), ("car", row["cb"], -1)):
-                matrix[i, self.indices[(kind, str(identity))] + channel] += sign
+        if any(row["channel"] not in (0, 1, 2) or row["a"] == row["b"] for row in rows):
+            raise ValueError("Invalid comparison")
+        order = np.arange(len(rows))
+        for kind, side, sign in (("driver", "a", 1), ("driver", "b", -1), ("car", "ca", 1), ("car", "cb", -1)):
+            matrix[order, [self.indices[(kind, str(row[side]))] + row["channel"] for row in rows]] += sign
         return matrix
 
     def predict(self, rows):
@@ -116,7 +115,7 @@ class UnifiedModel:
             if key in identities:
                 raise ValueError("Duplicate pair/channel observation")
             identities.add(key)
-            if not np.isfinite(row["target"]) or not np.isfinite(row["weight"]) or row["weight"] <= 0:
+            if not math.isfinite(row["target"]) or not math.isfinite(row["weight"]) or row["weight"] <= 0:
                 raise ValueError("Invalid observation value or weight")
             if row["channel"] == 2 and row["target"] not in (0, 1):
                 raise ValueError("Order must be binary")
